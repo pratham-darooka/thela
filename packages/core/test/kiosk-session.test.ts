@@ -161,7 +161,7 @@ describe("KioskSessionService.submitText", () => {
     expect(result.transcript).toBe("a latte please");
     expect(result.cart.lines[0]?.itemId).toBe("hot-latte");
     expect(result.cart.subtotalMinor).toBe(28000);
-    expect(result.replyText).toBe("Added Hot Latte. Your total is ₹280. Tap Place order or say confirm.");
+    expect(result.replyText).toBe("Added Hot Latte. Your total is ₹280. Tap Confirm order or say confirm.");
     expect(result.usage).toEqual({ inputTokens: 50, outputTokens: 10 });
     expect(result.warnings).toEqual([]);
     expect(result.timingsMs.total).toBeGreaterThanOrEqual(0);
@@ -350,7 +350,7 @@ describe("reply speech", () => {
     const tts = new FakeTts();
     const { service, sessionId } = await setup({ intents: ["ADD_ITEM"], patches: [ADD_BROWNIE], tts });
     const result = await service.submitText(sessionId, "a brownie");
-    expect(tts.texts).toEqual(["Added Chocolate Brownie. Your total is ₹180. Tap Place order or say confirm."]);
+    expect(tts.texts).toEqual(["Added Chocolate Brownie. Your total is ₹180. Tap Confirm order or say confirm."]);
     expect(result.replyAudio).toEqual({ bytes: new Uint8Array([1, 2, 3]), mimeType: "audio/mpeg" });
     expect(result.warnings).toEqual([]);
   });

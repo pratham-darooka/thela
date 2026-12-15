@@ -341,7 +341,7 @@ export class KioskSessionService implements KioskSession {
     const replyText =
       cart.lines.length === 0
         ? EMPTY_AFTER_CHANGE_REPLY
-        : `${summarizeApplied(menu, proposed.patch)} Your total is ${formatMoney(cart.subtotalMinor, cart.currency)}. Tap Place order or say confirm.`;
+        : `${summarizeApplied(menu, proposed.patch)} Your total is ${formatMoney(cart.subtotalMinor, cart.currency)}. Tap Confirm order or say confirm.`;
 
     return this.finish({
       session,
