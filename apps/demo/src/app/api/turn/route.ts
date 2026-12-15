@@ -1,0 +1,56 @@
+import { NextResponse } from "next/server";
+import { serializeTurn } from "@/lib/turn-json";
+import { badRequest, mapError, readJsonObject, readSessionId } from "@/server/http";
+import { getRuntime } from "@/server/runtime";
+
+const MAX_AUDIO_BYTES = 5 * 1024 * 1024;
+const MAX_TEXT_CHARS = 1000;
+
+export async function POST(request: Request): Promise<NextResponse> {
+  try {
+    const runtime = await getRuntime();
+    const contentType = request.headers.get("content-type") ?? "";
+
+    if (contentType.toLowerCase().startsWith("multipart/form-data")) {
+      let form: FormData;
+      try {
+        form = await request.formData();
+      } catch {
+        return badRequest("The audio upload could not be read. Please record again.", "INVALID_FORM");
+      }
+      const sessionId = form.get("sessionId");
+      if (typeof sessionId !== "string" || sessionId.length === 0) {
+        return badRequest("The session id is missing.", "SESSION_REQUIRED");
+      }
+      const audio = form.get("audio");
+      if (!(audio instanceof File)) {
+        return badRequest("No audio was sent. Please record again.", "AUDIO_REQUIRED");
+      }
+      if (audio.size === 0) {
+        return badRequest("The recording is empty. Please record again.", "AUDIO_EMPTY");
+      }
+      if (audio.size > MAX_AUDIO_BYTES) {
+        return badRequest("That recording is too long. Keep it under 30 seconds.", "AUDIO_TOO_LARGE");
+      }
+      const result = await runtime.session.submitAudio(sessionId, {
+        bytes: new Uint8Array(await audio.arrayBuffer()),
+        mimeType: audio.type || "audio/webm",
+        fileName: audio.name || "clip.webm",
+      });
+      return NextResponse.json(serializeTurn(result));
+    }
+
+    const body = await readJsonObject(request);
+    if (!body) return badRequest("Send a JSON body with sessionId and text.");
+    const sessionId = readSessionId(body);
+    if (!sessionId) return badRequest("The session id is missing.", "SESSION_REQUIRED");
+    if (typeof body.text !== "string") return badRequest("The text field must be a string.", "TEXT_REQUIRED");
+    if (body.text.length > MAX_TEXT_CHARS) {
+      return badRequest("That message is too long. Keep it under 1000 characters.", "TEXT_TOO_LONG");
+    }
+    const result = await runtime.session.submitText(sessionId, body.text);
+    return NextResponse.json(serializeTurn(result));
+  } catch (error) {
+    return mapError(error);
+  }
+}
