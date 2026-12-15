@@ -64,6 +64,149 @@ describe("RuleBasedDecisionModel", () => {
   }
 });
 
+describe("one-go order text with compose mode", () => {
+  it("composes several items with quantities and add-ons in one go", async () => {
+    const { service } = makeService(sadakMenu);
+    const { sessionId } = await service.start("sadak-chaap");
+    const result = await service.composeText(
+      sessionId,
+      "two full afghani chaap with sweet lassi and a chaap tikka roll with roomali",
+    );
+    expect(result.status).toBe("applied");
+    expect(result.intent).toBe("ADD_ITEM");
+    expect(
+      result.cart.lines.map((line) => ({
+        itemId: line.itemId,
+        quantity: line.quantity,
+        options: line.options.map((option) => option.id),
+        total: line.lineTotalMinor,
+      })),
+    ).toEqual([
+      {
+        itemId: "afghani-chaap-bestseller",
+        quantity: 2,
+        options: [
+          "afghani-chaap-bestseller--quantity--full-12pcs",
+          "afghani-chaap-bestseller--beverages--sweet-lassi-300-ml",
+        ],
+        total: 119600,
+      },
+      { itemId: "chaap-tikka-roll", quantity: 1, options: ["chaap-tikka-roll--choice-of-roll--roomali"], total: 30900 },
+    ]);
+    expect(result.cart.subtotalMinor).toBe(150500);
+    expect(result.replyText).toBe("Order updated. Your total is ₹1,505. Tap Confirm order or say confirm.");
+  });
+
+  it("keeps a with list as add-ons and starts a new item for a counted phrase", async () => {
+    const { service } = makeService(sadakMenu);
+    const { sessionId } = await service.start("sadak-chaap");
+    const result = await service.composeText(
+      sessionId,
+      "I'd like a paneer makhani biryani with sweet lassi and boondi raita, and one sweet lassi",
+    );
+    expect(result.status).toBe("applied");
+    expect(
+      result.cart.lines.map((line) => ({
+        itemId: line.itemId,
+        quantity: line.quantity,
+        options: line.options.map((option) => option.id),
+      })),
+    ).toEqual([
+      {
+        itemId: "paneer-makhani-biryani-chefs-special",
+        quantity: 1,
+        options: [
+          "paneer-makhani-biryani-chefs-special--beverages--sweet-lassi-300-ml",
+          "paneer-makhani-biryani-chefs-special--sides--boondi-raita-250ml",
+        ],
+      },
+      { itemId: "sweet-lassi", quantity: 1, options: [] },
+    ]);
+    expect(result.cart.subtotalMinor).toBe(85200);
+  });
+
+  it("replaces the order when the pad text changes and clears it when the text is empty", async () => {
+    const { service } = makeService(sadakMenu);
+    const { sessionId } = await service.start("sadak-chaap");
+    const first = await service.composeText(sessionId, "full afghani chaap");
+    expect(first.cart.subtotalMinor).toBe(45900);
+    const second = await service.composeText(sessionId, "full afghani chaap and a sweet lassi");
+    expect(second.cart.lines.map((line) => line.itemId)).toEqual(["afghani-chaap-bestseller", "sweet-lassi"]);
+    expect(second.cart.subtotalMinor).toBe(61800);
+    const third = await service.composeText(sessionId, "I'll take a sweet lassi");
+    expect(third.cart.lines.map((line) => line.itemId)).toEqual(["sweet-lassi"]);
+    expect(third.cart.subtotalMinor).toBe(15900);
+    const cleared = await service.composeText(sessionId, "   ");
+    expect(cleared.status).toBe("cancelled");
+    expect(cleared.cart.lines).toEqual([]);
+  });
+
+  it("applies add, modify, and remove phrases written in one pad", async () => {
+    const { service } = makeService(sadakMenu);
+    const { sessionId } = await service.start("sadak-chaap");
+    const result = await service.composeText(
+      sessionId,
+      "full afghani chaap, make it two, add a chaap tikka roll with roomali, I'll take a sweet lassi, remove the sweet lassi",
+    );
+    expect(result.status).toBe("applied");
+    expect(result.cart.lines.map((line) => `${line.quantity}x ${line.itemId}`)).toEqual([
+      "2x afghani-chaap-bestseller",
+      "1x chaap-tikka-roll",
+    ]);
+    expect(result.cart.subtotalMinor).toBe(122700);
+  });
+
+  it("keeps the order when one chunk cannot be read", async () => {
+    const { service } = makeService(sadakMenu);
+    const { sessionId } = await service.start("sadak-chaap");
+    await service.composeText(sessionId, "full afghani chaap");
+    const failed = await service.composeText(sessionId, "full afghani chaap and hmm");
+    expect(failed.status).toBe("clarified");
+    expect(failed.replyText).toBe("I could not read that as an order yet. Check the menu or rephrase it.");
+    expect(failed.cart.lines.map((line) => line.itemId)).toEqual(["afghani-chaap-bestseller"]);
+    expect(failed.cart.subtotalMinor).toBe(45900);
+  });
+
+  it("composes a Mocha House order with two lattes and a brownie", async () => {
+    const { service } = makeService();
+    const { sessionId } = await service.start("mocha-house");
+    const result = await service.composeText(sessionId, "two large oat milk lattes and a brownie");
+    expect(result.status).toBe("applied");
+    expect(result.cart.lines.map((line) => [line.itemId, line.quantity, line.options.map((option) => option.id)])).toEqual([
+      ["hot-latte", 2, ["large", "oat"]],
+      ["chocolate-brownie", 1, []],
+    ]);
+    expect(result.cart.subtotalMinor).toBe(90000);
+  });
+
+  it("reproduces the incremental draft when the same phrases form the pad text", async () => {
+    const { service } = makeService(sadakMenu);
+    const phrases = [
+      "I'd like a full afghani chaap with a sweet lassi",
+      "Make it two",
+      "Add a chaap tikka roll with roomali",
+      "Add a sweet lassi",
+      "Remove the sweet lassi",
+    ];
+    const incremental = await service.start("sadak-chaap");
+    let lastCart = incremental.cart;
+    for (const phrase of phrases) lastCart = (await service.submitText(incremental.sessionId, phrase)).cart;
+
+    const padded = await service.start("sadak-chaap");
+    const composed = await service.composeText(padded.sessionId, phrases.join(", "));
+    expect(composed.status).toBe("applied");
+    const shape = (cart: typeof lastCart) =>
+      cart.lines.map((line) => ({
+        itemId: line.itemId,
+        quantity: line.quantity,
+        options: line.options.map((option) => option.id),
+        total: line.lineTotalMinor,
+      }));
+    expect(shape(composed.cart)).toEqual(shape(lastCart));
+    expect(composed.cart.subtotalMinor).toBe(lastCart.subtotalMinor);
+  });
+});
+
 describe("rule-based voice ordering flow", () => {
   it("handles the demo script end to end", async () => {
     const { service, orders } = makeService();

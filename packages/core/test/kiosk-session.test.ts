@@ -5,6 +5,7 @@ import {
   AdapterNotConfiguredError,
   INTENT_QUESTION,
   KioskSessionService,
+  MAX_ORDER_TEXT_LENGTH,
   MenuNotFoundError,
   ModelOutputError,
   ProviderError,
@@ -342,6 +343,96 @@ describe("KioskSessionService.confirm and cancel", () => {
     const { service } = await setup();
     await expect(service.confirm("missing")).rejects.toBeInstanceOf(SessionNotFoundError);
     await expect(service.cancel("missing")).rejects.toBeInstanceOf(SessionNotFoundError);
+  });
+});
+
+describe("KioskSessionService.composeText", () => {
+  const TWO_LATTES_AND_BROWNIE: OrderPatch = {
+    operations: [
+      { op: "addLine", itemId: "hot-latte", quantity: 2, optionIds: ["large"] },
+      { op: "addLine", itemId: "chocolate-brownie", quantity: 1, optionIds: [] },
+    ],
+  };
+
+  it("replaces the draft with the complete order and skips the intent router", async () => {
+    const { service, sessionId, store, decision, language } = await setup({
+      intents: ["ADD_ITEM"],
+      patches: [ADD_BROWNIE, TWO_LATTES_AND_BROWNIE],
+    });
+    await service.submitText(sessionId, "a brownie");
+    const result = await service.composeText(sessionId, "  two large lattes and a brownie  ");
+    expect(result.status).toBe("applied");
+    expect(result.intent).toBe("ADD_ITEM");
+    expect(result.transcript).toBe("two large lattes and a brownie");
+    expect(result.cart.lines.map((line) => [line.itemId, line.quantity])).toEqual([
+      ["hot-latte", 2],
+      ["chocolate-brownie", 1],
+    ]);
+    expect(result.cart.subtotalMinor).toBe(82000);
+    expect(result.replyText).toBe("Order updated. Your total is ₹820. Tap Confirm order or say confirm.");
+    expect(result.usage).toEqual({ inputTokens: 40, outputTokens: 8 });
+    expect(result.timingsMs.decision).toBe(0);
+    expect(decision.calls).toHaveLength(1);
+    expect(language.calls).toHaveLength(2);
+    expect(language.calls[1]?.mode).toBe("compose");
+    expect(language.calls[1]?.draft.lines).toEqual([]);
+    expect(store.sessions.get(sessionId)?.draft.lines.map((line) => line.itemId)).toEqual(["hot-latte", "chocolate-brownie"]);
+  });
+
+  it("clears the draft when the order text is empty", async () => {
+    const { service, sessionId, store, language } = await setup({ intents: ["ADD_ITEM"], patches: [ADD_BROWNIE] });
+    await service.submitText(sessionId, "a brownie");
+    const result = await service.composeText(sessionId, "   ");
+    expect(result.status).toBe("cancelled");
+    expect(result.intent).toBe("CANCEL_ORDER");
+    expect(result.replyText).toBe("Order cleared. What would you like to order?");
+    expect(result.cart.lines).toEqual([]);
+    expect(store.sessions.get(sessionId)?.draft.lines).toEqual([]);
+    expect(language.calls).toHaveLength(1);
+  });
+
+  it("keeps the previous draft when the parser cannot read the text", async () => {
+    const { service, sessionId, store } = await setup({
+      intents: ["ADD_ITEM"],
+      patches: [ADD_BROWNIE, new ModelOutputError("llm", "not json")],
+    });
+    await service.submitText(sessionId, "a brownie");
+    const result = await service.composeText(sessionId, "something odd");
+    expect(result.status).toBe("clarified");
+    expect(result.replyText).toBe("I could not read that as an order yet. Check the menu or rephrase it.");
+    expect(result.cart.lines.map((line) => line.itemId)).toEqual(["chocolate-brownie"]);
+    expect(store.sessions.get(sessionId)?.draft.lines.map((line) => line.itemId)).toEqual(["chocolate-brownie"]);
+  });
+
+  it("returns a clarification for an empty patch or a menu rule error", async () => {
+    const { service, sessionId, store, language } = await setup({
+      patches: [{ operations: [] }, { operations: [{ op: "addLine", itemId: "pizza", quantity: 1, optionIds: [] }] }],
+    });
+    const empty = await service.composeText(sessionId, "hmm");
+    expect(empty.status).toBe("clarified");
+    expect(empty.replyText).toBe("I could not read that as an order yet. Check the menu or rephrase it.");
+    expect(empty.cart.lines).toEqual([]);
+    const unknown = await service.composeText(sessionId, "a pizza");
+    expect(unknown.status).toBe("clarified");
+    expect(unknown.replyText).toBe("Sorry, I could not find that item on the menu.");
+    expect(unknown.cart.lines).toEqual([]);
+    expect(store.sessions.get(sessionId)?.draft.lines).toEqual([]);
+    expect(language.calls).toHaveLength(2);
+  });
+
+  it("rejects order text over the limit before calling the parser", async () => {
+    const { service, sessionId, language } = await setup();
+    const result = await service.composeText(sessionId, "a".repeat(MAX_ORDER_TEXT_LENGTH + 1));
+    expect(result.status).toBe("clarified");
+    expect(result.replyText).toBe("That order text is too long. Keep it under 2000 characters.");
+    expect(language.calls).toHaveLength(0);
+  });
+
+  it("propagates provider failures and unknown sessions", async () => {
+    const failing = await setup({ patches: [new ProviderError("llm", "HTTP 503", 503)] });
+    await expect(failing.service.composeText(failing.sessionId, "a latte")).rejects.toBeInstanceOf(ProviderError);
+    const ok = await setup();
+    await expect(ok.service.composeText("missing", "a latte")).rejects.toBeInstanceOf(SessionNotFoundError);
   });
 });
 

@@ -10,7 +10,7 @@ import type {
   ProposePatchInput,
   ProposedPatch,
 } from "@voice-kiosk/core";
-import { ModelOutputError } from "@voice-kiosk/core";
+import { ModelOutputError, applyPatch, emptyDraft } from "@voice-kiosk/core";
 
 type AliasMatch = { id: string; start: number; end: number; length: number };
 type Candidate = { id: string; phrases: string[] };
@@ -391,15 +391,87 @@ function parseDraft(menu: Menu, draft: OrderDraft, transcript: string): OrderPat
   throw new ModelOutputError("rule-based-parser", "could not understand the request");
 }
 
+/** Chunks that start with an action word are new instructions, never add-on continuations. */
+const COMMAND_START_PATTERN =
+  /^(?:add|remove|delete|take|drop|make|set|change|update|put|another|order|give|get|i'?d|i'?ll|i would|i want|can i|please)\b/;
+
+/** Lowercase order-pad text and turn list punctuation into "and" connectors. */
+function normalizeOrderText(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[’]/g, "'")
+    .replace(/[\n\r,;&+.]/g, " and ")
+    .replace(/[^a-z0-9'\s-]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function partMatchesOptionOfChunk(menu: Menu, chunk: string, part: string): boolean {
+  const itemMatch = findMatches(chunk, itemCandidates(menu))[0];
+  if (!itemMatch) return false;
+  const item = menu.items.find((candidate) => candidate.id === itemMatch.id);
+  if (!item) return false;
+  return optionMatchesForItem(menu, item, part).length > 0;
+}
+
+/**
+ * Split a full order into single-action chunks. Connectors such as "and", "plus", "then", and commas
+ * start a new chunk. A bare phrase after "with" stays an add-on when it names an option of the
+ * current item and carries no quantity or command of its own.
+ */
+function splitComposerChunks(menu: Menu, text: string): string[] {
+  const parts = text
+    .split(/\s+(?:and|plus|also|then)\s+/)
+    .map((part) => part.replace(/^(?:and|plus|also|then)\s+/, "").trim())
+    .filter((part) => part.length > 0);
+  const chunks: string[] = [];
+  for (const part of parts) {
+    const previous = chunks[chunks.length - 1];
+    const isAddOn =
+      previous !== undefined &&
+      /\bwith\b/.test(previous) &&
+      !COMMAND_START_PATTERN.test(part) &&
+      analyze(menu, part).quantity === undefined &&
+      partMatchesOptionOfChunk(menu, previous, part);
+    if (isAddOn) chunks[chunks.length - 1] = `${previous} ${part}`;
+    else chunks.push(part);
+  }
+  return chunks;
+}
+
+/**
+ * Compose a full order text. The text splits into ordered chunks, and each chunk runs the same
+ * rules as one utterance against the draft built by the earlier chunks.
+ */
+function parseComposeOrder(menu: Menu, transcript: string): OrderPatch {
+  const text = normalizeOrderText(transcript);
+  if (text.length === 0) throw new ModelOutputError("rule-based-parser", "empty order text");
+  let draft = emptyDraft();
+  const operations: PatchOperation[] = [];
+  for (const chunk of splitComposerChunks(menu, text)) {
+    const patch = parseDraft(menu, draft, chunk);
+    operations.push(...patch.operations);
+    const applied = applyPatch(menu, draft, patch);
+    // On a menu rule error, return the operations as they are. Core reports the error with a user-safe message.
+    if (!applied.ok) break;
+    draft = applied.draft;
+  }
+  return { operations };
+}
+
 /**
  * Zero-dependency order parser for local demos and tests.
  * It matches menu aliases in the transcript and emits a typed patch.
- * It supports single-item add, option changes, quantity changes, line removal, and "another".
+ * Utterance mode handles one item at a time. Compose mode reads a full order pad and can hold
+ * several items and follow-up phrases such as "make it two".
  * Option phrases resolve against the groups of the item or open line they belong to.
  */
 export class RuleBasedLanguageModel implements LanguageModel {
   async proposePatch(input: ProposePatchInput): Promise<ProposedPatch> {
-    const patch = parseDraft(input.menu, input.draft, input.transcript);
+    const patch =
+      input.mode === "compose"
+        ? parseComposeOrder(input.menu, input.transcript)
+        : parseDraft(input.menu, input.draft, input.transcript);
     return { patch, usage: { inputTokens: 0, outputTokens: 0 } };
   }
 }

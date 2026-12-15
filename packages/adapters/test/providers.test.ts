@@ -160,10 +160,22 @@ describe("LlmLanguageModel", () => {
     const body = JSON.parse(String(call.init?.body)) as { model: string; messages: Array<{ role: string; content: string }> };
     expect(body.model).toBe("test-model");
     expect(body.messages[0]?.role).toBe("system");
-    const user = JSON.parse(body.messages[1]?.content ?? "{}") as { transcript: string; menu: { items: unknown[] }; draft: unknown };
+    const user = JSON.parse(body.messages[1]?.content ?? "{}") as { mode: string; transcript: string; menu: { items: unknown[] }; draft: unknown };
+    expect(user.mode).toBe("utterance");
     expect(user.transcript).toBe("two large lattes");
     expect(user.menu.items.length).toBe(10);
     expect(body).not.toHaveProperty("response_format");
+  });
+
+  it("passes compose mode to the model", async () => {
+    const { fetchImpl, calls } = fakeFetch(() =>
+      jsonResponse({ choices: [{ message: { content: '{"operations":[]}' } }] }),
+    );
+    const llm = new LlmLanguageModel({ ...config, fetchImpl });
+    await llm.proposePatch({ transcript: "a latte and a brownie", menu: await sampleMenu(), draft: { lines: [], nextLineNumber: 1 }, mode: "compose" });
+    const body = JSON.parse(String(calls[0]?.init?.body)) as { messages: Array<{ content: string }> };
+    const user = JSON.parse(body.messages[1]?.content ?? "{}") as { mode: string };
+    expect(user.mode).toBe("compose");
   });
 
   it("accepts plain JSON and JSON inside surrounding text", async () => {

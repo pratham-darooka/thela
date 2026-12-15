@@ -1,6 +1,8 @@
 import type { CartView } from "../domain/cart";
 
 export const MAX_TEXT_LENGTH = 500;
+/** Upper bound for the order pad text that /api/compose accepts. */
+export const MAX_ORDER_TEXT_LENGTH = 2000;
 
 export const INTENTS = [
   "ADD_ITEM",
@@ -63,6 +65,11 @@ export interface KioskSession {
   start(menuId: string): Promise<SessionSnapshot>;
   submitText(sessionId: string, text: string): Promise<TurnResult>;
   submitAudio(sessionId: string, audio: AudioInput): Promise<TurnResult>;
+  /**
+   * Read the full order text as one complete order and replace the draft with it.
+   * An empty text clears the draft. It skips the intent router because the text is always an order.
+   */
+  composeText(sessionId: string, text: string): Promise<TurnResult>;
   confirm(sessionId: string): Promise<TurnResult>;
   cancel(sessionId: string): Promise<TurnResult>;
 }

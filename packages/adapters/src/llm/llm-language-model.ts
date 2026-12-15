@@ -39,13 +39,16 @@ function describeMenuForPrompt(menu: Menu): unknown {
 }
 
 const SYSTEM_PROMPT = [
-  "You convert a guest's spoken order into a JSON order patch for a restaurant kiosk.",
+  "You convert a guest's order into a JSON order patch for a restaurant kiosk.",
   "Return only one JSON object. Do not add prose or code fences.",
   'The object has shape {"operations": [...]} using only these operations:',
   '{"op":"addLine","itemId":string,"quantity":integer,"optionIds":string[]}',
   '{"op":"setOptions","lineId":string,"groupId":string,"optionIds":string[]}',
   '{"op":"setQuantity","lineId":string,"quantity":integer}',
   '{"op":"removeLine","lineId":string}',
+  "The input JSON has a mode field.",
+  '- mode "utterance": the transcript is one spoken phrase and the draft is the open order. Return the operations that apply it.',
+  '- mode "compose": the transcript is the guest\'s complete order text and the draft is empty. Return addLine operations for every item it names, in order.',
   "Rules:",
   "- Use only ids from the menu and the current draft.",
   "- Never include prices. The server calculates all prices.",
@@ -158,6 +161,7 @@ export class LlmLanguageModel implements LanguageModel {
 
   async proposePatch(input: ProposePatchInput): Promise<ProposedPatch> {
     const userPayload = {
+      mode: input.mode ?? "utterance",
       transcript: input.transcript,
       menu: describeMenuForPrompt(input.menu),
       draft: input.draft,

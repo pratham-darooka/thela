@@ -5,6 +5,7 @@ import { applyPatch, emptyDraft, type OrderDraft, type OrderPatch, type PatchErr
 import { AdapterNotConfiguredError, ModelOutputError, SessionNotFoundError } from "../ports/errors";
 import {
   isIntent,
+  MAX_ORDER_TEXT_LENGTH,
   MAX_TEXT_LENGTH,
   type AudioInput,
   type Intent,
@@ -53,6 +54,8 @@ const CONFIRM_EMPTY_REPLY = "Your order is empty. Please add an item first.";
 const EMPTY_AFTER_CHANGE_REPLY = "Your order is empty. Tell me what you would like to order.";
 const OTHER_REPLY = "I can add, change, or remove items. Tell me what you would like to order.";
 const PARSE_RETRY_REPLY = "Sorry, I did not catch that. Can you say it again?";
+const COMPOSE_RETRY_REPLY = "I could not read that as an order yet. Check the menu or rephrase it.";
+const COMPOSE_TOO_LONG_REPLY = `That order text is too long. Keep it under ${MAX_ORDER_TEXT_LENGTH} characters.`;
 const CANCEL_REPLY = "Order cleared. What would you like to order?";
 
 const PATCH_ERROR_REPLIES: Record<PatchErrorCode, string> = {
@@ -188,6 +191,98 @@ export class KioskSessionService implements KioskSession {
       });
     }
     return this.runTurn({ session, menu, transcript, timings });
+  }
+
+  async composeText(sessionId: string, text: string): Promise<TurnResult> {
+    const startedAt = now();
+    const { session, menu } = await this.load(sessionId);
+    const transcript = text.trim();
+    const timings: PendingTimings = { startedAt, speechToText: 0, decision: 0, parse: 0 };
+
+    if (transcript.length > MAX_ORDER_TEXT_LENGTH) {
+      return this.finish({
+        session,
+        menu,
+        transcript,
+        intent: "OTHER",
+        status: "clarified",
+        replyText: COMPOSE_TOO_LONG_REPLY,
+        draft: session.draft,
+        persist: false,
+        timings,
+        usage: ZERO_USAGE,
+        warnings: [],
+      });
+    }
+
+    if (transcript.length === 0) {
+      return this.clearOrder({
+        session,
+        menu,
+        transcript: "",
+        intent: "CANCEL_ORDER",
+        timings,
+        usage: ZERO_USAGE,
+        warnings: [],
+      });
+    }
+
+    const parseStart = now();
+    let proposed;
+    try {
+      proposed = await this.deps.language.proposePatch({ transcript, menu, draft: emptyDraft(), mode: "compose" });
+    } catch (error) {
+      if (error instanceof ModelOutputError) {
+        return this.finish({
+          session,
+          menu,
+          transcript,
+          intent: "ADD_ITEM",
+          status: "clarified",
+          replyText: COMPOSE_RETRY_REPLY,
+          draft: session.draft,
+          persist: false,
+          timings: { ...timings, parse: now() - parseStart },
+          usage: ZERO_USAGE,
+          warnings: [],
+        });
+      }
+      throw error;
+    }
+    const parseMs = now() - parseStart;
+    const applied = applyPatch(menu, emptyDraft(), proposed.patch);
+    if (!applied.ok) {
+      const replyText =
+        applied.error.code === "EMPTY_PATCH" ? COMPOSE_RETRY_REPLY : PATCH_ERROR_REPLIES[applied.error.code];
+      return this.finish({
+        session,
+        menu,
+        transcript,
+        intent: "ADD_ITEM",
+        status: "clarified",
+        replyText,
+        draft: session.draft,
+        persist: false,
+        timings: { ...timings, parse: parseMs },
+        usage: proposed.usage,
+        warnings: [],
+      });
+    }
+
+    const cart = buildCartView(menu, applied.draft);
+    return this.finish({
+      session,
+      menu,
+      transcript,
+      intent: "ADD_ITEM",
+      status: "applied",
+      replyText: `Order updated. Your total is ${formatMoney(cart.subtotalMinor, cart.currency)}. Tap Confirm order or say confirm.`,
+      draft: applied.draft,
+      persist: true,
+      timings: { ...timings, parse: parseMs },
+      usage: proposed.usage,
+      warnings: [],
+    });
   }
 
   async confirm(sessionId: string): Promise<TurnResult> {

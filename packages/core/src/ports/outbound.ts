@@ -31,10 +31,17 @@ export interface DecisionModel {
   choose(state: string, question: DecisionQuestion): Promise<DecisionAnswer>;
 }
 
+export type PatchMode = "utterance" | "compose";
+
 export type ProposePatchInput = {
   transcript: string;
   menu: Menu;
   draft: OrderDraft;
+  /**
+   * "utterance" (default) maps one spoken phrase to a patch on the current draft.
+   * "compose" maps a complete order text to a patch on an empty draft.
+   */
+  mode?: PatchMode;
 };
 
 export type ProposedPatch = {
