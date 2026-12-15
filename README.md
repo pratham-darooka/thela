@@ -43,9 +43,9 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000. The demo loads the Sadak Chaap seed menu by default. To try the fictional sample menu, run `MENU_ID=mocha-house npm run dev`. Restart the server after you change `MENU_ID`.
+Open http://localhost:3000. The demo loads the Sadak Chaap seed menu by default. The live order panel sits above the conversation. To try the fictional sample menu, run `MENU_ID=mocha-house npm run dev`. Restart the server after you change `MENU_ID`.
 
-The demo works without API keys. In that mode, text input is always on and the local rule-based router and parser handle the ordering flow. The microphone button appears only when `SARVAM_API_KEY` is set.
+The demo works without API keys. In that mode, the local rule-based router and parser handle the ordering flow. Typed text applies on its own after a short pause, or at once with Enter. The voice controls appear only when `SARVAM_API_KEY` is set.
 
 To enable live providers, copy `.env.example` to `apps/demo/.env.local` and fill the keys you have. Restart `npm run dev` after you change the file. The header of the demo shows which providers are active.
 
@@ -61,6 +61,14 @@ To enable live providers, copy `.env.example` to `apps/demo/.env.local` and fill
 | `ELEVENLABS_MODEL_ID` | ElevenLabs model | `eleven_multilingual_v2` |
 | `MENU_ID` | Menu id for the demo. Any `<id>.json` in the menus directory works. | `sadak-chaap` |
 | `MENU_DIR` | Directory with `<menuId>.json` files for the demo | Resolved from the repo's `examples/menus` |
+
+## How the demo behaves
+
+- The live order panel sits above the conversation. Each applied turn updates the lines, the subtotal, and the item count in place.
+- There is no Send button. Typed text applies by itself after 1.1 seconds without a keystroke. Enter applies it at once.
+- `Confirm order` places the order. A spoken "confirm", "that's all", or "place my order" does the same. `Start over` clears the draft, and a spoken "cancel" does the same.
+- With `SARVAM_API_KEY`, `Start voice ordering` opens the microphone and listens hands-free. The kiosk starts a clip at the first speech-level frame, sends the clip after one second of silence, updates the order, and listens again. `Pause listening` closes the microphone.
+- When `ELEVENLABS_API_KEY` is set, reply speech plays after each turn. Voice detection pauses while a reply plays, so the kiosk does not hear its own reply.
 
 ## Repository layout
 
@@ -148,7 +156,7 @@ npm run eval -- --mode live                                    # Jev + LLM parse
 npm run eval -- --json                                         # JSON array of reports
 ```
 
-`packages/evals/utterances/` holds one file per menu. `mocha-house.json` has 10 cases. `sadak-chaap.json` has 6 cases: variant change and quantity, a roll choice with a standalone drink, biryani add-ons, preparation and add-on changes, a sold-out item, and two separate items in one sentence. Each report prints:
+`packages/evals/utterances/` holds one file per menu. `mocha-house.json` has 10 cases. `sadak-chaap.json` has 7 cases: variant change and quantity, a terse phrase with an option, a roll choice with a standalone drink, biryani add-ons, preparation and add-on changes, a sold-out item, and two separate items in one sentence. Each report prints:
 
 - Cases passed and exact cart match rate
 - Clarification rate
@@ -156,7 +164,7 @@ npm run eval -- --json                                         # JSON array of r
 - Token usage
 - Per-case problems
 
-Last local run (2026-12-15):
+Last local run (2026-12-16):
 
 ```text
 voice-kiosk evals (local mode, menu mocha-house)
@@ -167,9 +175,9 @@ Latency p50: 0 ms, p95: 2 ms
 Tokens: 0 input, 0 output
 
 voice-kiosk evals (local mode, menu sadak-chaap)
-Cases passed: 6/6
+Cases passed: 7/7
 Cart exact match rate: 100.0%
-Clarification rate: 11.8% (2/17 turns)
+Clarification rate: 11.1% (2/18 turns)
 Latency p50: 4 ms, p95: 11 ms
 Tokens: 0 input, 0 output
 ```
@@ -185,16 +193,17 @@ The provider adapters use the endpoints and field names below. Do not change the
 - ElevenLabs TTS: `POST https://api.elevenlabs.io/v1/text-to-speech/{voice_id}?output_format=mp3_44100_128`, header `xi-api-key`, body `{ text, model_id }`.
 - LLM parser: `{LLM_BASE_URL}/chat/completions` with Bearer auth. The adapter sends no `response_format` field and reads JSON from the reply text.
 
-Verified live on 2026-12-15 with synthetic speech clips from the macOS `say` command, sent as a WAV upload and through a Chromium fake microphone:
+Verified live on 2026-12-15 and 2026-12-16 with synthetic speech clips from the macOS `say` command, sent as WAV uploads and through a Chromium fake microphone:
 
 - Sarvam speech to text with WAV audio and with a browser `MediaRecorder` recording (`audio/webm;codecs=opus`).
 - Jev intent routing for `ADD_ITEM`, `MODIFY_ITEM`, `CONFIRM_ORDER`, and `OTHER`.
-- The built demo on the Sadak Chaap seed menu. "I'd like a full afghani chaap with a sweet lassi" added Afghani Chaap (bestseller) with Full (12pcs) and Sweet Lassi for ₹598. "Make it two" gave ₹1,196. Place order returned an order number.
+- Hands-free voice on the Sadak Chaap seed menu. `Start voice ordering` found the start and end of the utterance, sent the clip, and updated the cart with no Send action. "I'd like a full afghani chaap with a sweet lassi" gave Afghani Chaap (bestseller) with Full (12pcs) and Sweet Lassi for ₹598.
+- Typed "Make it two" applied on its own after the typing pause and gave ₹1,196. `Confirm order` returned an order number.
 
 Covered by tests with fake HTTP responses, but not verified against the live services:
 
 - The OpenAI-compatible LLM parser adapter. No LLM key was used.
-- The ElevenLabs text-to-speech adapter. No ElevenLabs key was used.
+- The ElevenLabs text-to-speech adapter and reply playback. No ElevenLabs key was used. The listening pause during reply playback did not run live.
 - Live eval mode (`--mode live`) needs the LLM variables above and did not run.
 
 ## Commands
@@ -216,10 +225,12 @@ Covered by tests with fake HTTP responses, but not verified against the live ser
 - Sessions are process-local. Do not run several server instances without a shared `SessionStore`.
 - `MENU_ID` is read once per server process. Restart the server after you change it.
 - Menu questions are not answered in v0. `OTHER` turns get a short guidance reply.
-- The local parser handles one item per utterance. It supports add, option change, quantity change, removal, and "another". Option phrases resolve against the groups of the matched item or open line. Phrases after "with" attach as add-ons when the item has a matching option. Two separate items joined by "and" get a clarification. Complex phrasing needs the LLM parser.
+- The local parser handles one item per utterance. It supports add, option change, quantity change, removal, and "another". Option phrases resolve against the groups of the matched item or open line. Phrases after "with" attach as add-ons when the item has a matching option. Two separate items joined by "and" get a clarification. A named item without a change verb is an add, so terse phrases such as "full afghani chaap" work. Complex phrasing needs the LLM parser.
 - The local parser needs aliases for names with bracketed text. The seed file adds them for Sadak Chaap. A new menu needs its own aliases.
 - The Swiggy seed menu is a snapshot from 2026-12-15. Prices, availability, and items can change.
-- The microphone recording stops at 30 seconds. The API accepts audio files up to 5 MB.
+- Hands-free voice uses an audio-level threshold to find speech and silence. Loud rooms can send noise clips, and quiet speech can be missed.
+- Voice calls the Sarvam speech-to-text endpoint once per utterance. The chat shows no partial transcript while the guest speaks. The order updates after the guest pauses.
+- A voice clip is sent after one second of silence, or at 28 seconds if the guest keeps speaking. The API accepts audio files up to 5 MB.
 - The API routes have no authentication. This is a demo, not a storefront deployment.
 
 ## License
