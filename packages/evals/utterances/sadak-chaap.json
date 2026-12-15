@@ -1,0 +1,247 @@
+{
+  "menuId": "sadak-chaap",
+  "cases": [
+    {
+      "id": "afghani-chaap-full-two",
+      "description": "A chaap defaults to Half, then switches to Full and a quantity of two.",
+      "turns": [
+        {
+          "say": "I'd like an afghani chaap",
+          "status": "applied",
+          "intent": "ADD_ITEM",
+          "cart": [
+            {
+              "itemId": "afghani-chaap-bestseller",
+              "quantity": 1,
+              "optionIds": ["afghani-chaap-bestseller--quantity--half-6pcs"]
+            }
+          ],
+          "subtotalMinor": 25900
+        },
+        {
+          "say": "Make it full",
+          "status": "applied",
+          "intent": "MODIFY_ITEM",
+          "cart": [
+            {
+              "itemId": "afghani-chaap-bestseller",
+              "quantity": 1,
+              "optionIds": ["afghani-chaap-bestseller--quantity--full-12pcs"]
+            }
+          ],
+          "subtotalMinor": 45900
+        },
+        {
+          "say": "Make it two",
+          "status": "applied",
+          "intent": "MODIFY_ITEM",
+          "cart": [
+            {
+              "itemId": "afghani-chaap-bestseller",
+              "quantity": 2,
+              "optionIds": ["afghani-chaap-bestseller--quantity--full-12pcs"]
+            }
+          ],
+          "subtotalMinor": 91800
+        }
+      ],
+      "confirm": { "totalMinor": 91800 }
+    },
+    {
+      "id": "roll-drink-add-remove",
+      "description": "A roll takes Roomali. A standalone Sweet Lassi adds as its own line and removes by name.",
+      "turns": [
+        {
+          "say": "I'll take a chaap tikka roll with roomali",
+          "status": "applied",
+          "intent": "ADD_ITEM",
+          "cart": [
+            {
+              "itemId": "chaap-tikka-roll",
+              "quantity": 1,
+              "optionIds": ["chaap-tikka-roll--choice-of-roll--roomali"]
+            }
+          ],
+          "subtotalMinor": 30900
+        },
+        {
+          "say": "Add a sweet lassi",
+          "status": "applied",
+          "intent": "ADD_ITEM",
+          "cart": [
+            {
+              "itemId": "chaap-tikka-roll",
+              "quantity": 1,
+              "optionIds": ["chaap-tikka-roll--choice-of-roll--roomali"]
+            },
+            { "itemId": "sweet-lassi", "quantity": 1, "optionIds": [] }
+          ],
+          "subtotalMinor": 46800
+        },
+        {
+          "say": "Remove the sweet lassi",
+          "status": "applied",
+          "intent": "REMOVE_ITEM",
+          "cart": [
+            {
+              "itemId": "chaap-tikka-roll",
+              "quantity": 1,
+              "optionIds": ["chaap-tikka-roll--choice-of-roll--roomali"]
+            }
+          ],
+          "subtotalMinor": 30900
+        }
+      ]
+    },
+    {
+      "id": "biryani-addons",
+      "description": "A biryani takes two add-ons. Add-ons remove by name even when a standalone item shares the name.",
+      "turns": [
+        {
+          "say": "I'd like a paneer makhani biryani with sweet lassi and boondi raita",
+          "status": "applied",
+          "intent": "ADD_ITEM",
+          "cart": [
+            {
+              "itemId": "paneer-makhani-biryani-chefs-special",
+              "quantity": 1,
+              "optionIds": [
+                "paneer-makhani-biryani-chefs-special--beverages--sweet-lassi-300-ml",
+                "paneer-makhani-biryani-chefs-special--sides--boondi-raita-250ml"
+              ]
+            }
+          ],
+          "subtotalMinor": 69300
+        },
+        {
+          "say": "Remove the boondi raita",
+          "status": "applied",
+          "intent": "REMOVE_ITEM",
+          "cart": [
+            {
+              "itemId": "paneer-makhani-biryani-chefs-special",
+              "quantity": 1,
+              "optionIds": ["paneer-makhani-biryani-chefs-special--beverages--sweet-lassi-300-ml"]
+            }
+          ],
+          "subtotalMinor": 60800
+        },
+        {
+          "say": "without sweet lassi",
+          "status": "applied",
+          "intent": "REMOVE_ITEM",
+          "cart": [
+            {
+              "itemId": "paneer-makhani-biryani-chefs-special",
+              "quantity": 1,
+              "optionIds": []
+            }
+          ],
+          "subtotalMinor": 46900
+        },
+        {
+          "say": "That's all",
+          "status": "confirmed",
+          "intent": "CONFIRM_ORDER",
+          "cart": [],
+          "subtotalMinor": 0
+        }
+      ]
+    },
+    {
+      "id": "malai-chaap-customisations",
+      "description": "Preparation choice, Full size, and an optional add-on change and remove on one line.",
+      "turns": [
+        {
+          "say": "I'd like a malai chaap with vegan",
+          "status": "applied",
+          "intent": "ADD_ITEM",
+          "cart": [
+            {
+              "itemId": "malai-chaap",
+              "quantity": 1,
+              "optionIds": [
+                "malai-chaap--quantity--half-6pcs",
+                "malai-chaap--choice-of-preparation--vegan"
+              ]
+            }
+          ],
+          "subtotalMinor": 28900
+        },
+        {
+          "say": "Make it full",
+          "status": "applied",
+          "intent": "MODIFY_ITEM",
+          "cart": [
+            {
+              "itemId": "malai-chaap",
+              "quantity": 1,
+              "optionIds": [
+                "malai-chaap--quantity--full-12pcs",
+                "malai-chaap--choice-of-preparation--vegan"
+              ]
+            }
+          ],
+          "subtotalMinor": 48900
+        },
+        {
+          "say": "Add extra creamy onions",
+          "status": "applied",
+          "intent": "ADD_ITEM",
+          "cart": [
+            {
+              "itemId": "malai-chaap",
+              "quantity": 1,
+              "optionIds": [
+                "malai-chaap--quantity--full-12pcs",
+                "malai-chaap--extra-onions--extra-creamy-onions",
+                "malai-chaap--choice-of-preparation--vegan"
+              ]
+            }
+          ],
+          "subtotalMinor": 55800
+        },
+        {
+          "say": "Remove extra creamy onions",
+          "status": "applied",
+          "intent": "REMOVE_ITEM",
+          "cart": [
+            {
+              "itemId": "malai-chaap",
+              "quantity": 1,
+              "optionIds": [
+                "malai-chaap--quantity--full-12pcs",
+                "malai-chaap--choice-of-preparation--vegan"
+              ]
+            }
+          ],
+          "subtotalMinor": 48900
+        }
+      ]
+    },
+    {
+      "id": "unavailable-item-clarified",
+      "description": "A sold-out Meal For One box gets a clarification.",
+      "turns": [
+        {
+          "say": "I'd like a hakka noodles meal box",
+          "status": "clarified",
+          "cart": [],
+          "subtotalMinor": 0
+        }
+      ]
+    },
+    {
+      "id": "two-items-clarified",
+      "description": "Two separate items in one sentence get a clarification from the local parser.",
+      "turns": [
+        {
+          "say": "I'll take a chaap tikka roll and a sweet lassi",
+          "status": "clarified",
+          "cart": [],
+          "subtotalMinor": 0
+        }
+      ]
+    }
+  ]
+}

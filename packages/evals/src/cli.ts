@@ -1,3 +1,4 @@
+import { readdir } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -9,21 +10,23 @@ import {
 } from "@voice-kiosk/adapters";
 import { formatReport } from "./report";
 import { loadUtterances, localAdapters, runEvals, type ResolvedAdapters } from "./runner";
+import type { EvalReport } from "./types";
 
 const packageDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(packageDir, "..", "..");
+const utterancesDir = path.join(packageDir, "utterances");
 
 type CliOptions = {
   mode: "local" | "live";
   json: boolean;
-  utterancesPath: string;
+  utterancesPaths: string[] | null;
   menuDir: string;
 };
 
 function parseArgs(argv: string[]): CliOptions {
   let mode: "local" | "live" = "local";
   let json = false;
-  let utterancesPath = path.join(packageDir, "utterances", "mocha-house.json");
+  let utterancesPaths: string[] | null = null;
   let menuDir = process.env.MENU_DIR ?? path.join(repoRoot, "examples", "menus");
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
@@ -37,7 +40,8 @@ function parseArgs(argv: string[]): CliOptions {
     } else if (arg === "--utterances") {
       const value = argv[index + 1];
       if (!value) throw new Error("--utterances needs a file path");
-      utterancesPath = path.resolve(value);
+      utterancesPaths = utterancesPaths ?? [];
+      utterancesPaths.push(path.resolve(value));
       index += 1;
     } else if (arg === "--menu-dir") {
       const value = argv[index + 1];
@@ -45,13 +49,14 @@ function parseArgs(argv: string[]): CliOptions {
       menuDir = path.resolve(value);
       index += 1;
     } else if (arg === "--help" || arg === "-h") {
-      console.log("Usage: tsx packages/evals/src/cli.ts [--mode local|live] [--json] [--utterances file] [--menu-dir dir]");
+      console.log("Usage: tsx packages/evals/src/cli.ts [--mode local|live] [--json] [--utterances file]... [--menu-dir dir]");
+      console.log("Without --utterances, the command runs every .json file in packages/evals/utterances.");
       process.exit(0);
     } else {
       throw new Error(`Unknown argument: ${arg}`);
     }
   }
-  return { mode, json, utterancesPath, menuDir };
+  return { mode, json, utterancesPaths, menuDir };
 }
 
 function liveAdapters(menuDir: string): ResolvedAdapters {
@@ -79,17 +84,33 @@ function liveAdapters(menuDir: string): ResolvedAdapters {
   };
 }
 
+async function resolveUtteranceFiles(requested: string[] | null): Promise<string[]> {
+  if (requested) return requested;
+  const entries = await readdir(utterancesDir);
+  const files = entries
+    .filter((name) => name.endsWith(".json"))
+    .sort()
+    .map((name) => path.join(utterancesDir, name));
+  if (files.length === 0) throw new Error(`No utterance files found in ${utterancesDir}`);
+  return files;
+}
+
 async function main(): Promise<void> {
   const options = parseArgs(process.argv.slice(2));
-  const utterances = await loadUtterances(options.utterancesPath);
+  const files = await resolveUtteranceFiles(options.utterancesPaths);
   const adapters = options.mode === "local" ? localAdapters(options.menuDir) : liveAdapters(options.menuDir);
-  const report = await runEvals({ mode: options.mode, utterances, adapters });
-  if (options.json) {
-    console.log(JSON.stringify(report, null, 2));
-  } else {
-    console.log(formatReport(report));
+  const reports: EvalReport[] = [];
+  for (const file of files) {
+    const utterances = await loadUtterances(file);
+    const report = await runEvals({ mode: options.mode, utterances, adapters });
+    reports.push(report);
   }
-  if (report.passedCases !== report.totalCases) {
+  if (options.json) {
+    console.log(JSON.stringify(reports, null, 2));
+  } else {
+    console.log(reports.map((report) => formatReport(report)).join("\n\n"));
+  }
+  if (reports.some((report) => report.passedCases !== report.totalCases)) {
     process.exitCode = 1;
   }
 }

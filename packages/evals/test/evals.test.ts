@@ -7,7 +7,24 @@ import { loadUtterances, localAdapters, runEvals } from "../src/runner";
 const packageDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(packageDir, "..", "..");
 const utterancesPath = path.join(packageDir, "utterances", "mocha-house.json");
+const sadakPath = path.join(packageDir, "utterances", "sadak-chaap.json");
 const menuDir = path.join(repoRoot, "examples", "menus");
+
+describe("Sadak Chaap evals", () => {
+  it("passes every Sadak Chaap case with an exact cart match", async () => {
+    const utterances = await loadUtterances(sadakPath);
+    const report = await runEvals({ mode: "local", utterances, adapters: localAdapters(menuDir) });
+    expect(report.menuId).toBe("sadak-chaap");
+    expect(report.totalCases).toBeGreaterThanOrEqual(6);
+    expect(report.passedCases).toBe(report.totalCases);
+    expect(report.cartExactMatchRate).toBe(1);
+    expect(report.clarifiedTurns).toBe(2);
+    expect(report.totalTurns).toBeGreaterThan(10);
+    for (const outcome of report.cases) {
+      expect(outcome.problems, `${outcome.id}: ${outcome.problems.join(" | ")}`).toEqual([]);
+    }
+  });
+});
 
 describe("local evals", () => {
   it("passes every local utterance case with an exact cart match", async () => {
