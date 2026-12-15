@@ -1,0 +1,31 @@
+{
+  "name": "voice-kiosk",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Open voice ordering layer for restaurant kiosks. Speak an order, confirm on screen, send it to the POS.",
+  "engines": {
+    "node": ">=22"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w @voice-kiosk/demo",
+    "build": "npm run build -w @voice-kiosk/demo",
+    "start": "npm run start -w @voice-kiosk/demo",
+    "typecheck": "tsc --noEmit -p tsconfig.json && npm run typegen -w @voice-kiosk/demo && tsc --noEmit -p apps/demo/tsconfig.json",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "eval": "tsx packages/evals/src/cli.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "eslint": "^10.17.0",
+    "eslint-config-next": "16.5.1",
+    "tsx": "^4.23.16",
+    "typescript": "~5.9.3",
+    "vitest": "^5.1.2"
+  }
+}

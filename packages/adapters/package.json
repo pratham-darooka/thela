@@ -1,0 +1,13 @@
+{
+  "name": "@voice-kiosk/adapters",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@voice-kiosk/core": "0.1.0"
+  }
+}
