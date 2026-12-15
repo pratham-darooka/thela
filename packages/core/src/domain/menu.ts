@@ -26,12 +26,21 @@ export type MenuItem = {
   optionGroupIds: string[];
 };
 
+export type MenuSource = {
+  provider: string;
+  url: string;
+  outlet?: string;
+  fetchedAt: string;
+  note?: string;
+};
+
 export type Menu = {
   id: string;
   name: string;
   currency: string;
   items: MenuItem[];
   optionGroups: OptionGroup[];
+  source?: MenuSource;
 };
 
 export class MenuValidationError extends Error {
@@ -183,6 +192,21 @@ function parseItems(input: unknown, groupIds: Set<string>): MenuItem[] {
   });
 }
 
+function parseSource(input: unknown): MenuSource | undefined {
+  if (input === undefined) return undefined;
+  const source = asRecord(input, "source");
+  const parsed: MenuSource = {
+    provider: asString(source.provider, "source.provider"),
+    url: asString(source.url, "source.url"),
+    fetchedAt: asString(source.fetchedAt, "source.fetchedAt"),
+  };
+  const outlet = optionalString(source.outlet, "source.outlet");
+  if (outlet !== undefined) parsed.outlet = outlet;
+  const note = optionalString(source.note, "source.note");
+  if (note !== undefined) parsed.note = note;
+  return parsed;
+}
+
 /** Validate raw menu data and return a normalized Menu. */
 export function parseMenu(input: unknown): Menu {
   const menu = asRecord(input, "menu");
@@ -195,5 +219,8 @@ export function parseMenu(input: unknown): Menu {
   const groupIds = new Set(optionGroups.map((group) => group.id));
   const items = parseItems(menu.items, groupIds);
 
-  return { id, name, currency, items, optionGroups };
+  const parsed: Menu = { id, name, currency, items, optionGroups };
+  const source = parseSource(menu.source);
+  if (source) parsed.source = source;
+  return parsed;
 }

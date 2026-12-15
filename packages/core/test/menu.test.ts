@@ -5,6 +5,8 @@ import { MenuValidationError, parseMenu } from "../src";
 
 const samplePath = fileURLToPath(new URL("../../../examples/menus/mocha-house.json", import.meta.url));
 const sample = JSON.parse(readFileSync(samplePath, "utf8")) as unknown;
+const seedPath = fileURLToPath(new URL("../../../examples/menus/sadak-chaap.json", import.meta.url));
+const seed = JSON.parse(readFileSync(seedPath, "utf8")) as unknown;
 
 function cloneSample(): Record<string, unknown> {
   return structuredClone(sample) as Record<string, unknown>;
@@ -103,5 +105,56 @@ describe("parseMenu", () => {
     const bad = cloneSample();
     (bad.items as Array<Record<string, unknown>>)[0]!.aliases = ["latte", 7];
     expect(() => parseMenu(bad)).toThrowError(/must be a non-empty string/);
+  });
+
+  it("keeps optional source metadata and omits it when absent", () => {
+    expect(parseMenu(sample).source).toBeUndefined();
+    const withSource = cloneSample();
+    withSource.source = {
+      provider: "Swiggy",
+      url: "https://www.swiggy.com/example",
+      outlet: "Powai, Mumbai",
+      fetchedAt: "2026-12-15",
+      note: "Seed data.",
+      ignored: true,
+    };
+    expect(parseMenu(withSource).source).toEqual({
+      provider: "Swiggy",
+      url: "https://www.swiggy.com/example",
+      outlet: "Powai, Mumbai",
+      fetchedAt: "2026-12-15",
+      note: "Seed data.",
+    });
+  });
+
+  it("rejects source metadata without a provider or fetch date", () => {
+    const bad = cloneSample();
+    bad.source = { provider: "Swiggy", url: "https://www.swiggy.com/example", fetchedAt: "  " };
+    expect(() => parseMenu(bad)).toThrowError(/source\.fetchedAt/);
+    const notObject = cloneSample();
+    notObject.source = "Swiggy";
+    expect(() => parseMenu(notObject)).toThrowError(/source: must be an object/);
+  });
+});
+
+describe("Sadak Chaap seed menu", () => {
+  it("parses with unique ids and the Swiggy source note", () => {
+    const menu = parseMenu(seed);
+    expect(menu.id).toBe("sadak-chaap");
+    expect(menu.name).toBe("Sadak Chaap");
+    expect(menu.currency).toBe("INR");
+    expect(menu.source?.provider).toBe("Swiggy");
+    expect(menu.source?.fetchedAt).toBe("2026-12-15");
+    expect(menu.items.length).toBeGreaterThan(200);
+    expect(new Set(menu.items.map((item) => item.id)).size).toBe(menu.items.length);
+    expect(new Set(menu.optionGroups.map((group) => group.id)).size).toBe(menu.optionGroups.length);
+    const optionIds = menu.optionGroups.flatMap((group) => group.options.map((option) => option.id));
+    expect(new Set(optionIds).size).toBe(optionIds.length);
+    const groupIds = new Set(menu.optionGroups.map((group) => group.id));
+    for (const item of menu.items) {
+      for (const groupId of item.optionGroupIds) expect(groupIds.has(groupId)).toBe(true);
+      expect(item.priceMinor).toBeGreaterThan(0);
+    }
+    expect(menu.items.filter((item) => !item.available).length).toBe(5);
   });
 });
