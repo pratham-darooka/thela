@@ -1,0 +1,203 @@
+{
+  "menuId": "mocha-house",
+  "cases": [
+    {
+      "id": "large-oat-latte",
+      "description": "Add a large oat milk latte and confirm with the button.",
+      "turns": [
+        {
+          "say": "I'd like a large oat milk latte",
+          "status": "applied",
+          "intent": "ADD_ITEM",
+          "cart": [{ "itemId": "hot-latte", "quantity": 1, "optionIds": ["large", "oat"] }],
+          "subtotalMinor": 36000
+        }
+      ],
+      "confirm": { "totalMinor": 36000 }
+    },
+    {
+      "id": "add-shot-and-quantity",
+      "description": "Change options and quantity on the open line.",
+      "turns": [
+        {
+          "say": "I'd like a large oat milk latte",
+          "status": "applied",
+          "cart": [{ "itemId": "hot-latte", "quantity": 1, "optionIds": ["large", "oat"] }],
+          "subtotalMinor": 36000
+        },
+        {
+          "say": "Add an extra shot",
+          "status": "applied",
+          "cart": [{ "itemId": "hot-latte", "quantity": 1, "optionIds": ["large", "oat", "extra-shot"] }],
+          "subtotalMinor": 40000
+        },
+        {
+          "say": "Make it two",
+          "status": "applied",
+          "cart": [{ "itemId": "hot-latte", "quantity": 2, "optionIds": ["large", "oat", "extra-shot"] }],
+          "subtotalMinor": 80000
+        }
+      ]
+    },
+    {
+      "id": "brownie-add-remove",
+      "description": "Add two items, then remove one by name.",
+      "turns": [
+        {
+          "say": "I'll take a brownie",
+          "status": "applied",
+          "cart": [{ "itemId": "chocolate-brownie", "quantity": 1, "optionIds": [] }],
+          "subtotalMinor": 18000
+        },
+        {
+          "say": "I'd like a masala chai",
+          "status": "applied",
+          "cart": [
+            { "itemId": "chocolate-brownie", "quantity": 1, "optionIds": [] },
+            { "itemId": "masala-chai", "quantity": 1, "optionIds": ["medium"] }
+          ],
+          "subtotalMinor": 34000
+        },
+        {
+          "say": "Remove the brownie",
+          "status": "applied",
+          "cart": [{ "itemId": "masala-chai", "quantity": 1, "optionIds": ["medium"] }],
+          "subtotalMinor": 16000
+        }
+      ]
+    },
+    {
+      "id": "another-latte-merges",
+      "description": "A second identical latte merges into one line.",
+      "turns": [
+        {
+          "say": "I'd like a hot latte",
+          "status": "applied",
+          "cart": [{ "itemId": "hot-latte", "quantity": 1, "optionIds": ["medium", "whole"] }],
+          "subtotalMinor": 28000
+        },
+        {
+          "say": "Another latte",
+          "status": "applied",
+          "cart": [{ "itemId": "hot-latte", "quantity": 2, "optionIds": ["medium", "whole"] }],
+          "subtotalMinor": 56000
+        }
+      ]
+    },
+    {
+      "id": "spoken-confirm",
+      "description": "Place the order with a spoken confirm.",
+      "turns": [
+        {
+          "say": "I'd like a masala chai",
+          "status": "applied",
+          "cart": [{ "itemId": "masala-chai", "quantity": 1, "optionIds": ["medium"] }],
+          "subtotalMinor": 16000
+        },
+        {
+          "say": "I'll take an almond croissant",
+          "status": "applied",
+          "cart": [
+            { "itemId": "masala-chai", "quantity": 1, "optionIds": ["medium"] },
+            { "itemId": "almond-croissant", "quantity": 1, "optionIds": [] }
+          ],
+          "subtotalMinor": 38000
+        },
+        {
+          "say": "That's all",
+          "status": "confirmed",
+          "intent": "CONFIRM_ORDER",
+          "cart": [],
+          "subtotalMinor": 0
+        }
+      ]
+    },
+    {
+      "id": "spoken-cancel",
+      "description": "Clear the draft with a spoken cancel.",
+      "turns": [
+        {
+          "say": "I'd like a mocha",
+          "status": "applied",
+          "cart": [{ "itemId": "mocha", "quantity": 1, "optionIds": ["medium", "whole"] }],
+          "subtotalMinor": 34000
+        },
+        {
+          "say": "Cancel my order",
+          "status": "cancelled",
+          "intent": "CANCEL_ORDER",
+          "cart": [],
+          "subtotalMinor": 0
+        }
+      ]
+    },
+    {
+      "id": "vague-clarified",
+      "description": "A vague request gets a clarification and keeps the cart.",
+      "turns": [
+        {
+          "say": "Hmm surprise me",
+          "status": "clarified",
+          "cart": [],
+          "subtotalMinor": 0
+        }
+      ]
+    },
+    {
+      "id": "defaults-and-option-add",
+      "description": "Default size fills in. An extra option adds to a multi-select group.",
+      "turns": [
+        {
+          "say": "I'd like a cold brew",
+          "status": "applied",
+          "cart": [{ "itemId": "cold-brew", "quantity": 1, "optionIds": ["medium"] }],
+          "subtotalMinor": 29000
+        },
+        {
+          "say": "Add vanilla syrup",
+          "status": "applied",
+          "cart": [{ "itemId": "cold-brew", "quantity": 1, "optionIds": ["medium", "vanilla"] }],
+          "subtotalMinor": 32000
+        }
+      ]
+    },
+    {
+      "id": "multi-select-and-resize",
+      "description": "Add two extras, remove one, then change the size.",
+      "turns": [
+        {
+          "say": "I'd like a mocha with vanilla and caramel",
+          "status": "applied",
+          "cart": [{ "itemId": "mocha", "quantity": 1, "optionIds": ["medium", "whole", "vanilla", "caramel"] }],
+          "subtotalMinor": 40000
+        },
+        {
+          "say": "without caramel",
+          "status": "applied",
+          "intent": "REMOVE_ITEM",
+          "cart": [{ "itemId": "mocha", "quantity": 1, "optionIds": ["medium", "whole", "vanilla"] }],
+          "subtotalMinor": 37000
+        },
+        {
+          "say": "make it a large mocha",
+          "status": "applied",
+          "intent": "MODIFY_ITEM",
+          "cart": [{ "itemId": "mocha", "quantity": 1, "optionIds": ["large", "whole", "vanilla"] }],
+          "subtotalMinor": 41000
+        }
+      ]
+    },
+    {
+      "id": "multi-item-clarified",
+      "description": "The local parser asks for one item at a time.",
+      "turns": [
+        {
+          "say": "I'll take a latte and a brownie",
+          "status": "clarified",
+          "cart": [],
+          "subtotalMinor": 0
+        }
+      ]
+    }
+  ]
+}
