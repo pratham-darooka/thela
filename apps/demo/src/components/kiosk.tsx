@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import {
+  MAX_ORDER_TEXT_LENGTH,
   formatMoney,
   type CartView,
   type Menu,
@@ -52,8 +53,8 @@ const EMPTY_VAD: VadState = {
   lastTickAt: 0,
 };
 
-/** Wait this long after the last keystroke before the text applies on its own. */
-const AUTO_APPLY_DELAY_MS = 1100;
+/** Wait this long after the last keystroke before the order pad applies on its own. */
+const AUTO_COMPOSE_DELAY_MS = 1100;
 /** Root-mean-square audio level that counts as speech. */
 const VOICE_SPEECH_RMS = 0.02;
 /** Loud time needed before a clip counts as speech and not a noise spike. */
@@ -65,14 +66,13 @@ const VOICE_MAX_UTTERANCE_MS = 28000;
 /** A clip with no confirmed speech is discarded after this time. */
 const VOICE_NOISE_DISCARD_MS = 700;
 
-const SAMPLE_UTTERANCES: Record<string, string[]> = {
+const SAMPLE_PHRASES: Record<string, string[]> = {
   "sadak-chaap": [
     "full afghani chaap",
     "Make it two",
     "Add a chaap tikka roll with roomali",
     "I'll take a sweet lassi",
     "Remove the sweet lassi",
-    "That's all",
   ],
   "mocha-house": [
     "I'd like a large oat milk latte",
@@ -81,13 +81,12 @@ const SAMPLE_UTTERANCES: Record<string, string[]> = {
     "I'll take a brownie",
     "Remove the brownie",
     "Another latte",
-    "That's all",
   ],
 };
 
 const SAMPLE_PLACEHOLDERS: Record<string, string> = {
-  "sadak-chaap": "Type your order, like: full afghani chaap",
-  "mocha-house": "Type your order, like: large oat milk latte",
+  "sadak-chaap": "Write your order, like: 2 full afghani chaap with sweet lassi",
+  "mocha-house": "Write your order, like: 2 large oat milk lattes and a brownie",
 };
 
 const STATUS_LABEL: Record<TurnJson["status"], string> = {
@@ -167,9 +166,9 @@ function phaseText(phase: Phase): string {
 }
 
 function voiceHint(voiceOn: boolean, phase: Phase): string {
-  if (!voiceOn) return "Hands-free. Tap start, speak, then pause. Your order updates on its own.";
-  if (phase === "hearing") return "Hearing you. Pause when you finish and the order updates on its own.";
-  if (phase === "listening") return "Listening. Speak, then pause. Your order updates on its own.";
+  if (!voiceOn) return "Hands-free. Tap start, speak, then pause. The kiosk writes it into your order pad.";
+  if (phase === "hearing") return "Hearing you. Pause when you finish and the kiosk writes it into your order pad.";
+  if (phase === "listening") return "Listening. Speak, then pause. The kiosk writes it into your order pad.";
   return "Voice is on. Listening resumes after this update.";
 }
 
@@ -223,7 +222,7 @@ export function Kiosk({ menu, providers }: { menu: Menu; providers: ProviderStat
     {
       id: 0,
       from: "kiosk",
-      text: `Hi! Welcome to ${menu.name}. Tell me what you would like to order. You can add, change, or remove items.`,
+      text: `Hi! Welcome to ${menu.name}. Tell me what you would like to order. I will write it in your order pad and keep the order updated as you go.`,
     },
   ]);
   const [text, setText] = useState("");
@@ -232,6 +231,9 @@ export function Kiosk({ menu, providers }: { menu: Menu; providers: ProviderStat
   const [placedOrder, setPlacedOrder] = useState<PlacedOrder | null>(null);
 
   const busyRef = useRef(false);
+  /** Trimmed order pad text of the last compose request. "" means the pad is empty and in sync. */
+  const lastComposedRef = useRef<string | null>("");
+  const textRef = useRef("");
   const voiceOnRef = useRef(false);
   const audioPlayingRef = useRef(false);
   const nextIdRef = useRef(1);
@@ -273,10 +275,17 @@ export function Kiosk({ menu, providers }: { menu: Menu; providers: ProviderStat
     resetVad();
   }, [resetVad]);
 
-  const consumeTurn = useCallback((response: Response, data: unknown, guestFallback: string) => {
+  const resetComposer = useCallback(() => {
+    lastComposedRef.current = "";
+    textRef.current = "";
+    setText("");
+  }, []);
+
+  /** Play reply audio from a turn and update the shared state. Returns the turn on success. */
+  const consumeTurn = useCallback((response: Response, data: unknown, guestFallback: string): TurnJson | null => {
     if (!response.ok) {
       setError(readApiError(data));
-      return;
+      return null;
     }
     const turn = data as TurnJson;
     setError(null);
@@ -288,6 +297,53 @@ export function Kiosk({ menu, providers }: { menu: Menu; providers: ProviderStat
       const kiosk: Message = { id: nextIdRef.current++, from: "kiosk", text: turn.replyText, meta: STATUS_LABEL[turn.status] };
       return [...current, guest, kiosk].slice(-14);
     });
+    if (turn.replyAudio) {
+      audioPlayingRef.current = true;
+      playAudio(turn.replyAudio, () => {
+        audioPlayingRef.current = false;
+      });
+    }
+    return turn;
+  }, []);
+
+  /**
+   * The waiter keeps the order pad in step with voice turns.
+   * An applied voice phrase goes into the pad. A placed or cleared order empties the pad.
+   */
+  const handleVoiceTurn = useCallback(
+    (turn: TurnJson) => {
+      if (turn.status === "confirmed" || turn.status === "cancelled") {
+        resetComposer();
+        return;
+      }
+      if (turn.status !== "applied") return;
+      const phrase = turn.transcript.trim().replace(/[.!?]+$/g, "").trim();
+      if (phrase.length === 0) return;
+      const base = textRef.current.trim();
+      const next = base.length === 0 ? phrase : `${base}, ${phrase}`;
+      if (next.length > MAX_ORDER_TEXT_LENGTH) return;
+      // The voice turn already updated the draft, so mark the new pad text as composed.
+      lastComposedRef.current = next.trim();
+      textRef.current = next;
+      setText(next);
+    },
+    [resetComposer],
+  );
+
+  /** One applied compose turn changes the whole draft, so the chat shows only the kiosk reply. */
+  const consumeComposeTurn = useCallback((response: Response, data: unknown) => {
+    if (!response.ok) {
+      setError(readApiError(data));
+      return;
+    }
+    const turn = data as TurnJson;
+    setError(null);
+    setCart(turn.cart);
+    setLastTurn(turn);
+    if (turn.status === "applied" || turn.status === "cancelled") setPlacedOrder(null);
+    setMessages((current) =>
+      [...current, { id: nextIdRef.current++, from: "kiosk" as const, text: turn.replyText, meta: STATUS_LABEL[turn.status] }].slice(-14),
+    );
     if (turn.replyAudio) {
       audioPlayingRef.current = true;
       playAudio(turn.replyAudio, () => {
@@ -311,7 +367,8 @@ export function Kiosk({ menu, providers }: { menu: Menu; providers: ProviderStat
         form.append("audio", blob, fileName);
         const response = await fetch("/api/turn", { method: "POST", body: form });
         const data: unknown = await response.json().catch(() => null);
-        consumeTurn(response, data, "Voice message");
+        const turn = consumeTurn(response, data, "Voice message");
+        if (turn) handleVoiceTurn(turn);
       } catch {
         setError("Network error. Check your connection and try again.");
       } finally {
@@ -319,26 +376,31 @@ export function Kiosk({ menu, providers }: { menu: Menu; providers: ProviderStat
         settlePhase();
       }
     },
-    [consumeTurn, sessionId, settlePhase],
+    [consumeTurn, handleVoiceTurn, sessionId, settlePhase],
   );
 
-  const sendText = useCallback(
+  /**
+   * Send the whole order pad text to /api/compose. The server replaces the draft with the order
+   * that the text describes, and the field keeps its text so the guest can keep editing.
+   */
+  const composeOrder = useCallback(
     async (raw: string) => {
+      if (!sessionId || busyRef.current) return;
       const trimmed = raw.trim();
-      if (!trimmed || !sessionId || busyRef.current) return;
+      if (trimmed === lastComposedRef.current) return;
+      lastComposedRef.current = trimmed;
       busyRef.current = true;
       cancelActiveCapture();
-      setText("");
       setError(null);
       setPhase("thinking");
       try {
-        const response = await fetch("/api/turn", {
+        const response = await fetch("/api/compose", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ sessionId, text: trimmed }),
         });
         const data: unknown = await response.json().catch(() => null);
-        consumeTurn(response, data, trimmed);
+        consumeComposeTurn(response, data);
       } catch {
         setError("Network error. Check your connection and try again.");
       } finally {
@@ -346,7 +408,7 @@ export function Kiosk({ menu, providers }: { menu: Menu; providers: ProviderStat
         settlePhase();
       }
     },
-    [cancelActiveCapture, consumeTurn, sessionId, settlePhase],
+    [cancelActiveCapture, consumeComposeTurn, sessionId, settlePhase],
   );
 
   const confirmOrder = useCallback(async () => {
@@ -362,14 +424,15 @@ export function Kiosk({ menu, providers }: { menu: Menu; providers: ProviderStat
         body: JSON.stringify({ sessionId }),
       });
       const data: unknown = await response.json().catch(() => null);
-      consumeTurn(response, data, "Confirm order");
+      const turn = consumeTurn(response, data, "Confirm order");
+      if (turn?.status === "confirmed") resetComposer();
     } catch {
       setError("Network error. Check your connection and try again.");
     } finally {
       busyRef.current = false;
       settlePhase();
     }
-  }, [cancelActiveCapture, consumeTurn, sessionId, settlePhase]);
+  }, [cancelActiveCapture, consumeTurn, resetComposer, sessionId, settlePhase]);
 
   const cancelOrder = useCallback(async () => {
     if (!sessionId || busyRef.current) return;
@@ -384,14 +447,15 @@ export function Kiosk({ menu, providers }: { menu: Menu; providers: ProviderStat
         body: JSON.stringify({ sessionId }),
       });
       const data: unknown = await response.json().catch(() => null);
-      consumeTurn(response, data, "Start over");
+      const turn = consumeTurn(response, data, "Start over");
+      if (turn) resetComposer();
     } catch {
       setError("Network error. Check your connection and try again.");
     } finally {
       busyRef.current = false;
       settlePhase();
     }
-  }, [cancelActiveCapture, consumeTurn, sessionId, settlePhase]);
+  }, [cancelActiveCapture, consumeTurn, resetComposer, sessionId, settlePhase]);
 
   const stopRecorderAndGetBlob = useCallback((): Promise<Blob | null> => {
     const recorder = recorderRef.current;
@@ -642,6 +706,10 @@ export function Kiosk({ menu, providers }: { menu: Menu; providers: ProviderStat
   }, [messages]);
 
   useEffect(() => {
+    textRef.current = text;
+  }, [text]);
+
+  useEffect(() => {
     vadTickRef.current = vadTick;
   }, [vadTick]);
 
@@ -675,21 +743,32 @@ export function Kiosk({ menu, providers }: { menu: Menu; providers: ProviderStat
   const locked =
     phase === "starting" || phase === "thinking" || phase === "transcribing" || phase === "error";
 
-  // Typed text applies on its own after a short pause. Enter applies it at once through handleSubmit.
+  // The order pad applies on its own after a short pause. Enter applies a pending change at once.
   useEffect(() => {
     if (!sessionId || locked) return;
     const trimmed = text.trim();
-    if (trimmed.length === 0) return;
+    if (trimmed === lastComposedRef.current) return;
     const timer = window.setTimeout(() => {
-      void sendText(trimmed);
-    }, AUTO_APPLY_DELAY_MS);
+      void composeOrder(trimmed);
+    }, AUTO_COMPOSE_DELAY_MS);
     return () => window.clearTimeout(timer);
-  }, [text, locked, sessionId, sendText]);
+  }, [text, locked, sessionId, composeOrder]);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (locked || text.trim().length === 0) return;
+    void composeOrder(text);
+  }
+
+  /** Quick-add chips append their phrase to the same order pad and apply it at once. */
+  function appendSample(sample: string) {
     if (locked) return;
-    void sendText(text);
+    const base = textRef.current.trim();
+    const next = base.length === 0 ? sample : `${base}, ${sample}`;
+    if (next.length > MAX_ORDER_TEXT_LENGTH) return;
+    textRef.current = next;
+    setText(next);
+    void composeOrder(next);
   }
 
   const updating = phase === "transcribing" || phase === "thinking";
@@ -705,7 +784,7 @@ export function Kiosk({ menu, providers }: { menu: Menu; providers: ProviderStat
     { label: `Order parser: ${providers.parser === "llm" ? "LLM" : "local parser"}`, on: providers.parser === "llm" },
   ];
 
-  const samples = SAMPLE_UTTERANCES[menu.id] ?? menu.items.slice(0, 4).map((item) => item.name);
+  const samples = SAMPLE_PHRASES[menu.id] ?? menu.items.slice(0, 4).map((item) => item.name);
   const placeholder = SAMPLE_PLACEHOLDERS[menu.id] ?? `Type your order, like: ${menu.items[0]?.name ?? "a coffee"}`;
   const groupById = new Map(menu.optionGroups.map((group) => [group.id, group]));
   const categories: Array<{ name: string; items: MenuItem[] }> = [];
@@ -946,10 +1025,16 @@ export function Kiosk({ menu, providers }: { menu: Menu; providers: ProviderStat
               </div>
             ) : null}
 
-            <form onSubmit={handleSubmit} className="mt-4">
-              <label htmlFor="order-text" className="sr-only">
-                Type your order
+            <div className="mt-4 flex items-baseline justify-between gap-2">
+              <label
+                htmlFor="order-text"
+                className="text-xs font-semibold tracking-wide text-stone-500 uppercase dark:text-stone-400"
+              >
+                Order pad
               </label>
+              <span className="text-[11px] text-stone-500 dark:text-stone-400">Applies when you pause</span>
+            </div>
+            <form onSubmit={handleSubmit} className="mt-1.5">
               <input
                 id="order-text"
                 name="order-text"
@@ -958,14 +1043,17 @@ export function Kiosk({ menu, providers }: { menu: Menu; providers: ProviderStat
                 onChange={(event) => setText(event.target.value)}
                 readOnly={locked}
                 autoComplete="off"
-                maxLength={500}
+                maxLength={MAX_ORDER_TEXT_LENGTH}
                 placeholder={placeholder}
                 aria-busy={locked}
+                aria-describedby="order-pad-hint"
                 className="w-full min-w-0 rounded-2xl border border-stone-300 bg-white px-4 py-3 text-base text-stone-900 placeholder:text-stone-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600 read-only:opacity-60 dark:border-stone-700 dark:bg-stone-950 dark:text-stone-100 dark:placeholder:text-stone-400 dark:focus-visible:outline-amber-300"
               />
             </form>
-            <p className="mt-2 text-xs text-stone-500 dark:text-stone-400">
-              Your order updates on its own when you pause typing. Press Enter to apply now.
+            <p id="order-pad-hint" className="mt-2 text-xs leading-relaxed text-stone-500 dark:text-stone-400">
+              Your whole order lives here: edit it to add, change, or remove items. The order above updates when you
+              pause typing, or at once with Enter.
+              {providers.speechInput ? " Voice adds what you say to this pad." : ""}
             </p>
             {!providers.speechInput ? (
               <p className="mt-1 text-xs text-stone-500 dark:text-stone-400">
@@ -977,12 +1065,12 @@ export function Kiosk({ menu, providers }: { menu: Menu; providers: ProviderStat
 
             <div className="mt-4 border-t border-stone-200 pt-4 dark:border-stone-800">
               <p id="samples-heading" className="text-xs font-semibold tracking-wide text-stone-500 uppercase dark:text-stone-400">
-                Try saying
+                Quick add
               </p>
               <ul aria-labelledby="samples-heading" className="mt-2 flex flex-wrap gap-2">
                 {samples.map((sample) => (
                   <li key={sample}>
-                    <button type="button" disabled={locked} onClick={() => void sendText(sample)} className={CHIP_BUTTON}>
+                    <button type="button" disabled={locked} onClick={() => appendSample(sample)} className={CHIP_BUTTON}>
                       {sample}
                     </button>
                   </li>
