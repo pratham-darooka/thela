@@ -48,6 +48,25 @@
       "confirm": { "totalMinor": 91800 }
     },
     {
+      "id": "terse-full-chaap",
+      "description": "A terse phrase with no add hint adds the item with its Full variant.",
+      "turns": [
+        {
+          "say": "full afghani chaap",
+          "status": "applied",
+          "intent": "ADD_ITEM",
+          "cart": [
+            {
+              "itemId": "afghani-chaap-bestseller",
+              "quantity": 1,
+              "optionIds": ["afghani-chaap-bestseller--quantity--full-12pcs"]
+            }
+          ],
+          "subtotalMinor": 45900
+        }
+      ]
+    },
+    {
       "id": "roll-drink-add-remove",
       "description": "A roll takes Roomali. A standalone Sweet Lassi adds as its own line and removes by name.",
       "turns": [

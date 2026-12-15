@@ -95,6 +95,15 @@ describe("rule-based voice ordering flow", () => {
     expect(orders.orders).toHaveLength(1);
   });
 
+  it("treats a terse item phrase as an add, not a modification", async () => {
+    const { service } = makeService();
+    const { sessionId } = await service.start("mocha-house");
+    const result = await service.submitText(sessionId, "large oat milk latte");
+    expect(result.status).toBe("applied");
+    expect(result.cart.lines[0]?.options.map((option) => option.id)).toEqual(["large", "oat"]);
+    expect(result.cart.subtotalMinor).toBe(36000);
+  });
+
   it("fills the default size for a plain chai", async () => {
     const { service } = makeService();
     const { sessionId } = await service.start("mocha-house");
@@ -164,6 +173,17 @@ describe("rule-based voice ordering flow", () => {
 });
 
 describe("Sadak Chaap seed menu with the local parser", () => {
+  it("adds a terse item phrase with an option and no add hint", async () => {
+    const { service } = makeService(sadakMenu);
+    const { sessionId } = await service.start("sadak-chaap");
+    const full = await service.submitText(sessionId, "full afghani chaap");
+    expect(full.status).toBe("applied");
+    expect(full.intent).toBe("ADD_ITEM");
+    expect(full.cart.lines[0]?.itemId).toBe("afghani-chaap-bestseller");
+    expect(full.cart.lines[0]?.options.map((option) => option.id)).toEqual(["afghani-chaap-bestseller--quantity--full-12pcs"]);
+    expect(full.cart.subtotalMinor).toBe(45900);
+  });
+
   it("defaults a variant to Half, then applies Full and a quantity", async () => {
     const { service } = makeService(sadakMenu);
     const { sessionId } = await service.start("sadak-chaap");

@@ -372,9 +372,9 @@ function parseDraft(menu: Menu, draft: OrderDraft, transcript: string): OrderPat
         return { operations: buildOptionOps(menu, line, explicit.map((match) => match.id), "add") };
       }
     }
-    const isAdd = ADD_HINT_PATTERN.test(text) || parsed.quantity !== undefined || explicit.length === 0;
-    if (isAdd) return handleItemAdd(menu, draft, parsed, itemMatch);
-    throw new ModelOutputError("rule-based-parser", "could not understand the request");
+    // A named item without a change verb is an order to add it. This covers terse phrases like
+    // "full afghani chaap" and "large oat milk latte", not only sentences with "I'd like" or "add".
+    return handleItemAdd(menu, draft, parsed, itemMatch);
   }
 
   // No item name. The words may name an option on an open line, or a new quantity.
