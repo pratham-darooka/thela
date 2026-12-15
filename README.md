@@ -1,6 +1,6 @@
 # voice-kiosk
 
-Open voice ordering layer for restaurant kiosks. A guest speaks an order. The kiosk updates the cart on screen, confirms it, and sends it to a POS through an adapter. The repository includes a runnable demo with the fictional "Mocha House" menu.
+Open voice ordering layer for restaurant kiosks. A guest speaks an order. The kiosk updates the cart on screen, confirms it, and sends it to a POS through an adapter. The repository includes a runnable demo with two menus: a Swiggy seed menu for "Sadak Chaap" and the fictional "Mocha House" sample.
 
 ```mermaid
 flowchart LR
@@ -43,7 +43,9 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000. The demo works without API keys. In that mode, text input is always on and the local rule-based router and parser handle the ordering flow. The microphone button appears only when `SARVAM_API_KEY` is set.
+Open http://localhost:3000. The demo loads the Sadak Chaap seed menu by default. To try the fictional sample menu, run `MENU_ID=mocha-house npm run dev`. Restart the server after you change `MENU_ID`.
+
+The demo works without API keys. In that mode, text input is always on and the local rule-based router and parser handle the ordering flow. The microphone button appears only when `SARVAM_API_KEY` is set.
 
 To enable live providers, copy `.env.example` to `apps/demo/.env.local` and fill the keys you have. Restart `npm run dev` after you change the file. The header of the demo shows which providers are active.
 
@@ -57,6 +59,7 @@ To enable live providers, copy `.env.example` to `apps/demo/.env.local` and fill
 | `ELEVENLABS_API_KEY` | Enables spoken replies through ElevenLabs | Off (text replies only) |
 | `ELEVENLABS_VOICE_ID` | ElevenLabs voice | `JBFqnCBsd6RMkjVDRZzb` (docs example voice) |
 | `ELEVENLABS_MODEL_ID` | ElevenLabs model | `eleven_multilingual_v2` |
+| `MENU_ID` | Menu id for the demo. Any `<id>.json` in the menus directory works. | `sadak-chaap` |
 | `MENU_DIR` | Directory with `<menuId>.json` files for the demo | Resolved from the repo's `examples/menus` |
 
 ## Repository layout
@@ -67,10 +70,32 @@ voice-kiosk/
 ├── packages/core/             Domain, ports, and use cases (no runtime dependencies)
 ├── packages/adapters/         Provider, file, memory, and rule-based adapters
 ├── packages/evals/            Utterance cases, runner, report, and CLI
-├── examples/menus/            Sample menu: mocha-house.json
+├── examples/menus/            sadak-chaap.json (Swiggy seed data) and mocha-house.json (fictional sample)
 ├── .env.example
 └── package.json               npm workspaces and root scripts
 ```
+
+## Seed menu: Sadak Chaap
+
+`examples/menus/sadak-chaap.json` is test seed data from the Swiggy page for the Sadak Chaap outlet in Powai, Mumbai.
+
+- Source: `https://www.swiggy.com/city/mumbai/sadak-chaap-powai-rest444878` (restaurant id 444878)
+- Fetched: 2026-12-15
+- Contents: 220 items in 15 categories, 377 option groups, and 1083 options
+
+The file maps every customisation that Swiggy lists for these items:
+
+- 34 items have a required single-select variant group, `Quantity` or `Portion`. The item price is the default variant price. The other choice is a price delta: Afghani Chaap (bestseller) is ₹259 for Half (6pcs), and Full (12pcs) adds ₹200.
+- 122 items have add-on groups. Each group keeps its Swiggy name (`Choice Of Roll`, `Beverages`, `Extras`, and others), its choices, its prices, and its maximum count. All add-on groups are optional.
+- Free add-on choices have a price delta of 0.
+- 5 Meal For One items are sold out on Swiggy. They stay in the file with `"available": false`.
+- Swiggy lists one biryani under "Recommended" and again under "Biryani, Rice & Pulav". The seed file keeps it once, under the real category.
+- Group ids and option ids include the item id, so every option id is unique across the menu and belongs to one item.
+- Item aliases drop bracketed text such as "(bestseller)" and extend "Spl" to "Special". Option aliases drop quantities such as "(6pcs)" or "[300 Ml]". Then "full", "half", and "sweet lassi" match in speech.
+
+The seed file has a `source` object with the provider, URL, outlet, and fetch date. The demo shows this note under the Menu heading. The Menu card groups items by category in collapsible sections. Each item lists its own customisations with price deltas.
+
+Swiggy prices and availability change. This file is a snapshot for testing, not a live price feed.
 
 ## How a turn works
 
@@ -104,24 +129,26 @@ Rules enforced by core:
 
 ## Menu format
 
-`examples/menus/mocha-house.json` is a sample. `parseMenu` validates the file.
+`examples/menus/mocha-house.json` is a small fictional sample. `examples/menus/sadak-chaap.json` is the larger seed menu. `parseMenu` validates both files.
 
-- `Menu`: `id`, `name`, `currency` (three-letter code), `items`, `optionGroups`.
+- `Menu`: `id`, `name`, `currency` (three-letter code), `items`, `optionGroups`, `source?`.
+- `MenuSource`: `provider`, `url`, `outlet?`, `fetchedAt`, `note?`.
 - `MenuItem`: `id`, `name`, `category`, `description?`, `aliases?`, `priceMinor`, `available?`, `optionGroupIds`.
 - `OptionGroup`: `id`, `name`, `min`, `max`, `defaultOptionId?`, `options`.
 - `MenuOption`: `id`, `name`, `aliases?`, `priceDeltaMinor`, `available?`.
 
-Prices are integers in minor units (paise for INR). `priceDeltaMinor` can be negative: Small is −3000 paise, or −₹30. One `OptionGroup` is shared by all items that list its id.
+Prices are integers in minor units (paise for INR). `priceDeltaMinor` can be negative: Small is −3000 paise, or −₹30. One `OptionGroup` is shared by all items that list its id. A real menu with per-item customisations uses one group per item and keeps the item id in the group id.
 
 ## Evals
 
 ```bash
-npm run eval                     # local rule-based adapters, no keys, no network
-npm run eval -- --mode live      # Jev + LLM parser; needs keys, makes paid API calls
-npm run eval -- --json           # full JSON report
+npm run eval                                                   # every file in packages/evals/utterances
+npm run eval -- --utterances packages/evals/utterances/sadak-chaap.json
+npm run eval -- --mode live                                    # Jev + LLM parser; needs keys, makes paid API calls
+npm run eval -- --json                                         # JSON array of reports
 ```
 
-`packages/evals/utterances/mocha-house.json` holds the cases. The report prints:
+`packages/evals/utterances/` holds one file per menu. `mocha-house.json` has 10 cases. `sadak-chaap.json` has 6 cases: variant change and quantity, a roll choice with a standalone drink, biryani add-ons, preparation and add-on changes, a sold-out item, and two separate items in one sentence. Each report prints:
 
 - Cases passed and exact cart match rate
 - Clarification rate
@@ -132,14 +159,22 @@ npm run eval -- --json           # full JSON report
 Last local run (2026-12-15):
 
 ```text
+voice-kiosk evals (local mode, menu mocha-house)
 Cases passed: 10/10
 Cart exact match rate: 100.0%
 Clarification rate: 9.1% (2/22 turns)
-Latency p50: 0 ms, p95: 1 ms
+Latency p50: 0 ms, p95: 2 ms
+Tokens: 0 input, 0 output
+
+voice-kiosk evals (local mode, menu sadak-chaap)
+Cases passed: 6/6
+Cart exact match rate: 100.0%
+Clarification rate: 11.8% (2/17 turns)
+Latency p50: 4 ms, p95: 11 ms
 Tokens: 0 input, 0 output
 ```
 
-Two cases expect a clarification by design: a vague request, and an utterance with two items that the local parser does not split.
+Local latency depends on the machine. Clarified turns are expected in four cases: a vague request, two separate items in one sentence in each menu, and a sold-out item.
 
 ## Provider notes and test status
 
@@ -150,11 +185,11 @@ The provider adapters use the endpoints and field names below. Do not change the
 - ElevenLabs TTS: `POST https://api.elevenlabs.io/v1/text-to-speech/{voice_id}?output_format=mp3_44100_128`, header `xi-api-key`, body `{ text, model_id }`.
 - LLM parser: `{LLM_BASE_URL}/chat/completions` with Bearer auth. The adapter sends no `response_format` field and reads JSON from the reply text.
 
-Verified live on 2026-12-15:
+Verified live on 2026-12-15 with synthetic speech clips from the macOS `say` command, sent as a WAV upload and through a Chromium fake microphone:
 
-- Sarvam speech to text with a WAV upload and with a browser `MediaRecorder` recording (`audio/webm;codecs=opus`).
+- Sarvam speech to text with WAV audio and with a browser `MediaRecorder` recording (`audio/webm;codecs=opus`).
 - Jev intent routing for `ADD_ITEM`, `MODIFY_ITEM`, `CONFIRM_ORDER`, and `OTHER`.
-- The built demo, from microphone recording through Sarvam and Jev to cart update and order placement.
+- The built demo on the Sadak Chaap seed menu. "I'd like a full afghani chaap with a sweet lassi" added Afghani Chaap (bestseller) with Full (12pcs) and Sweet Lassi for ₹598. "Make it two" gave ₹1,196. Place order returned an order number.
 
 Covered by tests with fake HTTP responses, but not verified against the live services:
 
@@ -172,15 +207,18 @@ Covered by tests with fake HTTP responses, but not verified against the live ser
 | `npm run typecheck` | Type-check packages, tests, and the demo |
 | `npm run lint` | Run ESLint across the repo |
 | `npm test` | Run Vitest unit and contract tests |
-| `npm run eval` | Run the local utterance evals |
+| `npm run eval` | Run the local utterance evals for both menus |
 
 ## Limits
 
 - Sessions and placed orders live in process memory. A restart clears them.
 - The demo takes no payment. Orders go to an in-memory order sink.
 - Sessions are process-local. Do not run several server instances without a shared `SessionStore`.
+- `MENU_ID` is read once per server process. Restart the server after you change it.
 - Menu questions are not answered in v0. `OTHER` turns get a short guidance reply.
-- The local parser handles one item per utterance. It supports add, option change, quantity change, removal, and "another". Complex phrasing needs the LLM parser.
+- The local parser handles one item per utterance. It supports add, option change, quantity change, removal, and "another". Option phrases resolve against the groups of the matched item or open line. Phrases after "with" attach as add-ons when the item has a matching option. Two separate items joined by "and" get a clarification. Complex phrasing needs the LLM parser.
+- The local parser needs aliases for names with bracketed text. The seed file adds them for Sadak Chaap. A new menu needs its own aliases.
+- The Swiggy seed menu is a snapshot from 2026-12-15. Prices, availability, and items can change.
 - The microphone recording stops at 30 seconds. The API accepts audio files up to 5 MB.
 - The API routes have no authentication. This is a demo, not a storefront deployment.
 
