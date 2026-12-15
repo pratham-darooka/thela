@@ -1,0 +1,91 @@
+import type { CartLineView } from "../domain/cart";
+import type { Menu } from "../domain/menu";
+import type { OrderDraft, OrderPatch } from "../domain/order";
+import type { AudioInput, TokenUsage } from "./inbound";
+
+export type TranscriptResult = {
+  text: string;
+  languageCode: string | null;
+};
+
+/** Outbound port. Turns recorded audio into text. */
+export interface SpeechToText {
+  transcribe(audio: AudioInput): Promise<TranscriptResult>;
+}
+
+export type DecisionQuestion = {
+  instructions: string;
+  /** Option id mapped to a short description. */
+  options: Record<string, string>;
+};
+
+export type DecisionAnswer = {
+  choice: string;
+  confidence: number;
+  probabilities: Record<string, number>;
+  usage: TokenUsage;
+};
+
+/** Outbound port. Picks one option from a fixed set for a piece of text. */
+export interface DecisionModel {
+  choose(state: string, question: DecisionQuestion): Promise<DecisionAnswer>;
+}
+
+export type ProposePatchInput = {
+  transcript: string;
+  menu: Menu;
+  draft: OrderDraft;
+};
+
+export type ProposedPatch = {
+  patch: OrderPatch;
+  usage: TokenUsage;
+};
+
+/** Outbound port. Maps natural language to a typed order patch. It never returns prices. */
+export interface LanguageModel {
+  proposePatch(input: ProposePatchInput): Promise<ProposedPatch>;
+}
+
+export type SpeechOutput = {
+  bytes: Uint8Array;
+  mimeType: string;
+};
+
+/** Outbound port. Turns reply text into speech. */
+export interface TextToSpeech {
+  synthesize(text: string): Promise<SpeechOutput>;
+}
+
+/** Outbound port. Loads and validates a menu. */
+export interface MenuCatalog {
+  get(menuId: string): Promise<Menu>;
+}
+
+export type OrderToPlace = {
+  menuId: string;
+  lines: CartLineView[];
+  subtotalMinor: number;
+  currency: string;
+};
+
+export type PlacedOrder = {
+  externalId: string;
+};
+
+/** Outbound port. Sends a confirmed order to a POS or another order system. */
+export interface OrderSink {
+  place(order: OrderToPlace): Promise<PlacedOrder>;
+}
+
+export type StoredSession = {
+  id: string;
+  menuId: string;
+  draft: OrderDraft;
+};
+
+/** Outbound port. Stores the draft order for each session. */
+export interface SessionStore {
+  load(id: string): Promise<StoredSession | undefined>;
+  save(session: StoredSession): Promise<void>;
+}

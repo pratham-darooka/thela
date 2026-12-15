@@ -1,0 +1,367 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import {
+  AdapterNotConfiguredError,
+  INTENT_QUESTION,
+  KioskSessionService,
+  MenuNotFoundError,
+  ModelOutputError,
+  ProviderError,
+  SessionNotFoundError,
+  parseMenu,
+  type DecisionAnswer,
+  type DecisionModel,
+  type DecisionQuestion,
+  type LanguageModel,
+  type Menu,
+  type MenuCatalog,
+  type OrderPatch,
+  type OrderSink,
+  type OrderToPlace,
+  type PlacedOrder,
+  type ProposePatchInput,
+  type ProposedPatch,
+  type SessionStore,
+  type SpeechToText,
+  type StoredSession,
+  type TextToSpeech,
+} from "../src";
+
+const samplePath = fileURLToPath(new URL("../../../examples/menus/mocha-house.json", import.meta.url));
+const menu: Menu = parseMenu(JSON.parse(readFileSync(samplePath, "utf8")) as unknown);
+
+const ADD_LATTE: OrderPatch = { operations: [{ op: "addLine", itemId: "hot-latte", quantity: 1, optionIds: [] }] };
+const ADD_BROWNIE: OrderPatch = { operations: [{ op: "addLine", itemId: "chocolate-brownie", quantity: 1, optionIds: [] }] };
+
+class FakeMenus implements MenuCatalog {
+  async get(menuId: string): Promise<Menu> {
+    if (menuId !== menu.id) throw new MenuNotFoundError(menuId);
+    return menu;
+  }
+}
+
+class FakeStore implements SessionStore {
+  readonly sessions = new Map<string, StoredSession>();
+  async load(id: string): Promise<StoredSession | undefined> {
+    const session = this.sessions.get(id);
+    return session ? structuredClone(session) : undefined;
+  }
+  async save(session: StoredSession): Promise<void> {
+    this.sessions.set(session.id, structuredClone(session));
+  }
+}
+
+class FakeDecision implements DecisionModel {
+  readonly calls: Array<{ state: string; question: DecisionQuestion }> = [];
+  constructor(private readonly answers: Array<string | Error>) {}
+  async choose(state: string, question: DecisionQuestion): Promise<DecisionAnswer> {
+    this.calls.push({ state, question });
+    const next = this.answers.shift();
+    if (next === undefined) throw new Error("No fake decision queued");
+    if (next instanceof Error) throw next;
+    return { choice: next, confidence: 1, probabilities: { [next]: 1 }, usage: { inputTokens: 10, outputTokens: 2 } };
+  }
+}
+
+class FakeLanguage implements LanguageModel {
+  readonly calls: ProposePatchInput[] = [];
+  constructor(private readonly responses: Array<OrderPatch | Error>) {}
+  async proposePatch(input: ProposePatchInput): Promise<ProposedPatch> {
+    this.calls.push(input);
+    const next = this.responses.shift();
+    if (next === undefined) throw new Error("No fake patch queued");
+    if (next instanceof Error) throw next;
+    return { patch: next, usage: { inputTokens: 40, outputTokens: 8 } };
+  }
+}
+
+class FakeOrders implements OrderSink {
+  readonly placed: OrderToPlace[] = [];
+  async place(order: OrderToPlace): Promise<PlacedOrder> {
+    this.placed.push(structuredClone(order));
+    return { externalId: `order-${String(this.placed.length).padStart(3, "0")}` };
+  }
+}
+
+class FakeStt implements SpeechToText {
+  readonly calls: number[] = [];
+  constructor(private readonly text: string) {}
+  async transcribe(): Promise<{ text: string; languageCode: string | null }> {
+    this.calls.push(Date.now());
+    return { text: this.text, languageCode: "en-IN" };
+  }
+}
+
+class FakeTts implements TextToSpeech {
+  readonly texts: string[] = [];
+  fail = false;
+  async synthesize(text: string): Promise<{ bytes: Uint8Array; mimeType: string }> {
+    this.texts.push(text);
+    if (this.fail) throw new Error("speech service is down");
+    return { bytes: new Uint8Array([1, 2, 3]), mimeType: "audio/mpeg" };
+  }
+}
+
+type SetupOptions = {
+  intents?: Array<string | Error>;
+  patches?: Array<OrderPatch | Error>;
+  stt?: SpeechToText;
+  tts?: TextToSpeech;
+};
+
+async function setup(options: SetupOptions = {}) {
+  const store = new FakeStore();
+  const decision = new FakeDecision(options.intents ?? []);
+  const language = new FakeLanguage(options.patches ?? []);
+  const orders = new FakeOrders();
+  const service = new KioskSessionService({
+    menus: new FakeMenus(),
+    store,
+    decision,
+    language,
+    orders,
+    ...(options.stt ? { speechToText: options.stt } : {}),
+    ...(options.tts ? { textToSpeech: options.tts } : {}),
+  });
+  const started = await service.start("mocha-house");
+  return { service, store, decision, language, orders, sessionId: started.sessionId, started };
+}
+
+describe("KioskSessionService.start", () => {
+  it("creates a stored session with an empty cart", async () => {
+    const { started, store } = await setup();
+    expect(started.sessionId).toBeTruthy();
+    expect(started.menuId).toBe("mocha-house");
+    expect(started.cart).toEqual({ lines: [], itemCount: 0, subtotalMinor: 0, currency: "INR" });
+    expect(store.sessions.get(started.sessionId)?.draft.lines).toEqual([]);
+  });
+
+  it("rejects an unknown menu", async () => {
+    const service = new KioskSessionService({
+      menus: new FakeMenus(),
+      store: new FakeStore(),
+      decision: new FakeDecision([]),
+      language: new FakeLanguage([]),
+      orders: new FakeOrders(),
+    });
+    await expect(service.start("missing")).rejects.toBeInstanceOf(MenuNotFoundError);
+  });
+});
+
+describe("KioskSessionService.submitText", () => {
+  it("applies an order change and records timings and usage", async () => {
+    const { service, sessionId, store, decision, language, orders } = await setup({
+      intents: ["ADD_ITEM"],
+      patches: [ADD_LATTE],
+    });
+    const result = await service.submitText(sessionId, "  a latte please ");
+    expect(result.status).toBe("applied");
+    expect(result.intent).toBe("ADD_ITEM");
+    expect(result.transcript).toBe("a latte please");
+    expect(result.cart.lines[0]?.itemId).toBe("hot-latte");
+    expect(result.cart.subtotalMinor).toBe(28000);
+    expect(result.replyText).toBe("Added Hot Latte. Your total is ₹280. Tap Place order or say confirm.");
+    expect(result.usage).toEqual({ inputTokens: 50, outputTokens: 10 });
+    expect(result.warnings).toEqual([]);
+    expect(result.timingsMs.total).toBeGreaterThanOrEqual(0);
+    expect(decision.calls[0]?.state).toBe("a latte please");
+    expect(decision.calls[0]?.question).toBe(INTENT_QUESTION);
+    expect(language.calls[0]?.draft.lines).toEqual([]);
+    expect(store.sessions.get(sessionId)?.draft.lines).toHaveLength(1);
+    expect(orders.placed).toHaveLength(0);
+  });
+
+  it("returns a clarification when the model output cannot be read", async () => {
+    const { service, sessionId, store } = await setup({
+      intents: ["ADD_ITEM"],
+      patches: [new ModelOutputError("llm", "not json")],
+    });
+    const result = await service.submitText(sessionId, "uhh something");
+    expect(result.status).toBe("clarified");
+    expect(result.replyText).toBe("Sorry, I did not catch that. Can you say it again?");
+    expect(result.cart.lines).toEqual([]);
+    expect(store.sessions.get(sessionId)?.draft.lines).toEqual([]);
+  });
+
+  it("returns a clarification when the patch breaks a menu rule", async () => {
+    const { service, sessionId, store, orders } = await setup({
+      intents: ["ADD_ITEM"],
+      patches: [{ operations: [{ op: "addLine", itemId: "pizza", quantity: 1, optionIds: [] }] }],
+    });
+    const result = await service.submitText(sessionId, "a pizza");
+    expect(result.status).toBe("clarified");
+    expect(result.replyText).toBe("Sorry, I could not find that item on the menu.");
+    expect(result.cart.lines).toEqual([]);
+    expect(store.sessions.get(sessionId)?.draft.lines).toEqual([]);
+    expect(orders.placed).toHaveLength(0);
+  });
+
+  it("hands questions to the OTHER reply without calling the language model", async () => {
+    const { service, sessionId, language } = await setup({ intents: ["OTHER"] });
+    const result = await service.submitText(sessionId, "what is good here?");
+    expect(result.status).toBe("other");
+    expect(result.intent).toBe("OTHER");
+    expect(result.replyText).toBe("I can add, change, or remove items. Tell me what you would like to order.");
+    expect(language.calls).toHaveLength(0);
+  });
+
+  it("treats an unknown intent label as OTHER", async () => {
+    const { service, sessionId, language } = await setup({ intents: ["DANCE"] });
+    const result = await service.submitText(sessionId, "dance");
+    expect(result.intent).toBe("OTHER");
+    expect(language.calls).toHaveLength(0);
+  });
+
+  it("rejects empty and overlong text before calling any model", async () => {
+    const { service, sessionId, decision } = await setup();
+    const empty = await service.submitText(sessionId, "   ");
+    expect(empty.status).toBe("clarified");
+    expect(empty.replyText).toBe("I did not catch that. Please tell me what you would like to order.");
+    const long = await service.submitText(sessionId, "a".repeat(501));
+    expect(long.status).toBe("clarified");
+    expect(decision.calls).toHaveLength(0);
+  });
+
+  it("propagates provider failures and unknown sessions", async () => {
+    const providerDown = await setup({
+      intents: ["ADD_ITEM"],
+      patches: [new ProviderError("llm", "HTTP 503", 503)],
+    });
+    await expect(providerDown.service.submitText(providerDown.sessionId, "a latte")).rejects.toBeInstanceOf(ProviderError);
+    const ok = await setup();
+    await expect(ok.service.submitText("nope", "a latte")).rejects.toBeInstanceOf(SessionNotFoundError);
+  });
+
+  it("cancels the order by voice", async () => {
+    const { service, sessionId, store, language } = await setup({ intents: ["CANCEL_ORDER"] });
+    const result = await service.submitText(sessionId, "cancel everything");
+    expect(result.status).toBe("cancelled");
+    expect(result.replyText).toBe("Order cleared. What would you like to order?");
+    expect(result.cart.lines).toEqual([]);
+    expect(language.calls).toHaveLength(0);
+    expect(store.sessions.get(sessionId)?.draft.lines).toEqual([]);
+  });
+
+  it("asks for items when the guest confirms an empty order", async () => {
+    const { service, sessionId, orders } = await setup({ intents: ["CONFIRM_ORDER"] });
+    const result = await service.submitText(sessionId, "that's all");
+    expect(result.status).toBe("clarified");
+    expect(result.intent).toBe("CONFIRM_ORDER");
+    expect(result.replyText).toBe("Your order is empty. Please add an item first.");
+    expect(orders.placed).toHaveLength(0);
+  });
+
+  it("places the order on a spoken confirm and starts a fresh draft", async () => {
+    const { service, sessionId, store, orders } = await setup({
+      intents: ["ADD_ITEM", "CONFIRM_ORDER"],
+      patches: [ADD_BROWNIE],
+    });
+    await service.submitText(sessionId, "a brownie");
+    const confirmed = await service.submitText(sessionId, "that's all");
+    expect(confirmed.status).toBe("confirmed");
+    expect(confirmed.order).toEqual({ externalId: "order-001", totalMinor: 18000, currency: "INR" });
+    expect(confirmed.cart.lines).toEqual([]);
+    expect(confirmed.replyText).toBe("Order placed. Your order number is order-001.");
+    expect(orders.placed[0]?.subtotalMinor).toBe(18000);
+    expect(orders.placed[0]?.lines[0]?.itemId).toBe("chocolate-brownie");
+    expect(store.sessions.get(sessionId)?.draft.lines).toEqual([]);
+  });
+});
+
+describe("KioskSessionService.submitAudio", () => {
+  it("needs a speech adapter", async () => {
+    const { service, sessionId } = await setup();
+    await expect(
+      service.submitAudio(sessionId, { bytes: new Uint8Array([1]), mimeType: "audio/webm", fileName: "clip.webm" }),
+    ).rejects.toBeInstanceOf(AdapterNotConfiguredError);
+  });
+
+  it("transcribes audio and runs the same turn pipeline", async () => {
+    const stt = new FakeStt("a brownie");
+    const { service, sessionId } = await setup({ stt, intents: ["ADD_ITEM"], patches: [ADD_BROWNIE] });
+    const result = await service.submitAudio(sessionId, {
+      bytes: new Uint8Array([1, 2]),
+      mimeType: "audio/webm",
+      fileName: "clip.webm",
+    });
+    expect(stt.calls).toHaveLength(1);
+    expect(result.transcript).toBe("a brownie");
+    expect(result.status).toBe("applied");
+    expect(result.cart.lines[0]?.itemId).toBe("chocolate-brownie");
+    expect(result.timingsMs.speechToText).toBeGreaterThanOrEqual(0);
+  });
+
+  it("asks the guest to repeat when the transcript is empty", async () => {
+    const { service, sessionId, decision } = await setup({ stt: new FakeStt("   ") });
+    const result = await service.submitAudio(sessionId, {
+      bytes: new Uint8Array([1]),
+      mimeType: "audio/webm",
+      fileName: "clip.webm",
+    });
+    expect(result.status).toBe("clarified");
+    expect(result.replyText).toBe("I did not catch that. Please tell me what you would like to order.");
+    expect(decision.calls).toHaveLength(0);
+  });
+});
+
+describe("KioskSessionService.confirm and cancel", () => {
+  it("confirms a draft through the order sink", async () => {
+    const { service, sessionId, orders } = await setup({ intents: ["ADD_ITEM"], patches: [ADD_LATTE] });
+    await service.submitText(sessionId, "a latte");
+    const result = await service.confirm(sessionId);
+    expect(result.status).toBe("confirmed");
+    expect(result.order).toEqual({ externalId: "order-001", totalMinor: 28000, currency: "INR" });
+    expect(result.intent).toBe("CONFIRM_ORDER");
+    expect(result.transcript).toBe("");
+    expect(result.cart.lines).toEqual([]);
+    expect(result.replyText).toBe("Order placed. Your order number is order-001.");
+    expect(orders.placed).toHaveLength(1);
+  });
+
+  it("does not place an empty order", async () => {
+    const { service, sessionId, orders } = await setup();
+    const result = await service.confirm(sessionId);
+    expect(result.status).toBe("clarified");
+    expect(result.replyText).toBe("Your order is empty. Please add an item first.");
+    expect(orders.placed).toHaveLength(0);
+  });
+
+  it("clears the draft on cancel", async () => {
+    const { service, sessionId, store } = await setup({ intents: ["ADD_ITEM"], patches: [ADD_LATTE] });
+    await service.submitText(sessionId, "a latte");
+    const result = await service.cancel(sessionId);
+    expect(result.status).toBe("cancelled");
+    expect(result.intent).toBe("CANCEL_ORDER");
+    expect(result.cart.lines).toEqual([]);
+    expect(result.replyText).toBe("Order cleared. What would you like to order?");
+    expect(store.sessions.get(sessionId)?.draft.lines).toEqual([]);
+  });
+
+  it("rejects unknown sessions", async () => {
+    const { service } = await setup();
+    await expect(service.confirm("missing")).rejects.toBeInstanceOf(SessionNotFoundError);
+    await expect(service.cancel("missing")).rejects.toBeInstanceOf(SessionNotFoundError);
+  });
+});
+
+describe("reply speech", () => {
+  it("attaches speech audio to a reply", async () => {
+    const tts = new FakeTts();
+    const { service, sessionId } = await setup({ intents: ["ADD_ITEM"], patches: [ADD_BROWNIE], tts });
+    const result = await service.submitText(sessionId, "a brownie");
+    expect(tts.texts).toEqual(["Added Chocolate Brownie. Your total is ₹180. Tap Place order or say confirm."]);
+    expect(result.replyAudio).toEqual({ bytes: new Uint8Array([1, 2, 3]), mimeType: "audio/mpeg" });
+    expect(result.warnings).toEqual([]);
+  });
+
+  it("keeps the text reply and adds a warning when speech fails", async () => {
+    const tts = new FakeTts();
+    tts.fail = true;
+    const { service, sessionId } = await setup({ intents: ["ADD_ITEM"], patches: [ADD_BROWNIE], tts });
+    const result = await service.submitText(sessionId, "a brownie");
+    expect(result.status).toBe("applied");
+    expect(result.replyAudio).toBeUndefined();
+    expect(result.warnings).toEqual(["text_to_speech_failed"]);
+  });
+});

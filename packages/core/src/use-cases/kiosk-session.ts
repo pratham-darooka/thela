@@ -1,0 +1,457 @@
+import { buildCartView } from "../domain/cart";
+import { formatMoney } from "../domain/money";
+import type { Menu } from "../domain/menu";
+import { applyPatch, emptyDraft, type OrderDraft, type OrderPatch, type PatchErrorCode } from "../domain/order";
+import { AdapterNotConfiguredError, ModelOutputError, SessionNotFoundError } from "../ports/errors";
+import {
+  isIntent,
+  MAX_TEXT_LENGTH,
+  type AudioInput,
+  type Intent,
+  type KioskSession,
+  type SessionSnapshot,
+  type TokenUsage,
+  type TurnResult,
+  type TurnStatus,
+} from "../ports/inbound";
+import type {
+  DecisionModel,
+  DecisionQuestion,
+  LanguageModel,
+  MenuCatalog,
+  OrderSink,
+  SessionStore,
+  SpeechToText,
+  StoredSession,
+  TextToSpeech,
+} from "../ports/outbound";
+
+export type KioskSessionDeps = {
+  menus: MenuCatalog;
+  store: SessionStore;
+  decision: DecisionModel;
+  language: LanguageModel;
+  orders: OrderSink;
+  speechToText?: SpeechToText;
+  textToSpeech?: TextToSpeech;
+};
+
+export const INTENT_QUESTION: DecisionQuestion = {
+  instructions: "Which action does the guest ask the ordering kiosk to do?",
+  options: {
+    ADD_ITEM: "The guest asks to add a drink or food item to the order.",
+    MODIFY_ITEM: "The guest changes an item already in the order, such as its size, milk, extras, or quantity.",
+    REMOVE_ITEM: "The guest removes an item or an option from the order.",
+    CONFIRM_ORDER: "The guest confirms the order or says they are done ordering.",
+    CANCEL_ORDER: "The guest cancels the order or asks to start over.",
+    OTHER: "The guest asks a question, makes small talk, or says something unrelated to ordering.",
+  },
+};
+
+const EMPTY_INPUT_REPLY = "I did not catch that. Please tell me what you would like to order.";
+const CONFIRM_EMPTY_REPLY = "Your order is empty. Please add an item first.";
+const EMPTY_AFTER_CHANGE_REPLY = "Your order is empty. Tell me what you would like to order.";
+const OTHER_REPLY = "I can add, change, or remove items. Tell me what you would like to order.";
+const PARSE_RETRY_REPLY = "Sorry, I did not catch that. Can you say it again?";
+const CANCEL_REPLY = "Order cleared. What would you like to order?";
+
+const PATCH_ERROR_REPLIES: Record<PatchErrorCode, string> = {
+  UNKNOWN_ITEM: "Sorry, I could not find that item on the menu.",
+  ITEM_UNAVAILABLE: "Sorry, that item is not available right now.",
+  UNKNOWN_OPTION: "Sorry, that option is not on the menu.",
+  OPTION_UNAVAILABLE: "Sorry, that option is not available right now.",
+  INVALID_OPTIONS: "Sorry, that choice does not fit this item. Please check the options on screen.",
+  UNKNOWN_LINE: "I could not find that item in your order.",
+  INVALID_QUANTITY: "Please choose a quantity from 1 to 20.",
+  EMPTY_PATCH: PARSE_RETRY_REPLY,
+};
+
+const ZERO_USAGE: TokenUsage = { inputTokens: 0, outputTokens: 0 };
+
+type PendingTimings = {
+  startedAt: number;
+  speechToText: number;
+  decision: number;
+  parse: number;
+};
+
+type PendingOrder = {
+  externalId: string;
+  totalMinor: number;
+  currency: string;
+};
+
+type FinishInput = {
+  session: StoredSession;
+  menu: Menu;
+  transcript: string;
+  intent: Intent;
+  status: TurnStatus;
+  replyText: string;
+  draft: OrderDraft;
+  persist: boolean;
+  order?: PendingOrder;
+  timings: PendingTimings;
+  usage: TokenUsage;
+  warnings: string[];
+};
+
+function now(): number {
+  return performance.now();
+}
+
+function addUsage(left: TokenUsage, right: TokenUsage): TokenUsage {
+  return {
+    inputTokens: left.inputTokens + right.inputTokens,
+    outputTokens: left.outputTokens + right.outputTokens,
+  };
+}
+
+function summarizeApplied(menu: Menu, patch: OrderPatch): string {
+  for (const op of patch.operations) {
+    if (op.op === "addLine") {
+      const item = menu.items.find((candidate) => candidate.id === op.itemId);
+      if (item) return `Added ${item.name}.`;
+    }
+  }
+  if (patch.operations.some((op) => op.op === "removeLine")) return "Removed from your order.";
+  return "Updated your order.";
+}
+
+/**
+ * Voice ordering use case. It owns the turn logic and the draft order.
+ * Every outside service (models, speech, menu, store, POS) arrives through a port.
+ */
+export class KioskSessionService implements KioskSession {
+  private readonly deps: KioskSessionDeps;
+
+  constructor(deps: KioskSessionDeps) {
+    this.deps = deps;
+  }
+
+  async start(menuId: string): Promise<SessionSnapshot> {
+    const menu = await this.deps.menus.get(menuId);
+    const session: StoredSession = { id: crypto.randomUUID(), menuId: menu.id, draft: emptyDraft() };
+    await this.deps.store.save(session);
+    return { sessionId: session.id, menuId: menu.id, cart: buildCartView(menu, session.draft) };
+  }
+
+  async submitText(sessionId: string, text: string): Promise<TurnResult> {
+    const startedAt = now();
+    const { session, menu } = await this.load(sessionId);
+    const transcript = text.trim();
+    if (transcript.length === 0 || transcript.length > MAX_TEXT_LENGTH) {
+      return this.finish({
+        session,
+        menu,
+        transcript,
+        intent: "OTHER",
+        status: "clarified",
+        replyText: EMPTY_INPUT_REPLY,
+        draft: session.draft,
+        persist: false,
+        timings: { startedAt, speechToText: 0, decision: 0, parse: 0 },
+        usage: ZERO_USAGE,
+        warnings: [],
+      });
+    }
+    return this.runTurn({
+      session,
+      menu,
+      transcript,
+      timings: { startedAt, speechToText: 0, decision: 0, parse: 0 },
+    });
+  }
+
+  async submitAudio(sessionId: string, audio: AudioInput): Promise<TurnResult> {
+    if (!this.deps.speechToText) throw new AdapterNotConfiguredError("SpeechToText");
+    const startedAt = now();
+    const { session, menu } = await this.load(sessionId);
+    const speechStart = now();
+    const transcriptResult = await this.deps.speechToText.transcribe(audio);
+    const speechToText = now() - speechStart;
+    const transcript = transcriptResult.text.trim();
+    const timings = { startedAt, speechToText, decision: 0, parse: 0 };
+    if (transcript.length === 0 || transcript.length > MAX_TEXT_LENGTH) {
+      return this.finish({
+        session,
+        menu,
+        transcript,
+        intent: "OTHER",
+        status: "clarified",
+        replyText: EMPTY_INPUT_REPLY,
+        draft: session.draft,
+        persist: false,
+        timings,
+        usage: ZERO_USAGE,
+        warnings: [],
+      });
+    }
+    return this.runTurn({ session, menu, transcript, timings });
+  }
+
+  async confirm(sessionId: string): Promise<TurnResult> {
+    const startedAt = now();
+    const { session, menu } = await this.load(sessionId);
+    const timings: PendingTimings = { startedAt, speechToText: 0, decision: 0, parse: 0 };
+    const cart = buildCartView(menu, session.draft);
+    if (cart.lines.length === 0) {
+      return this.finish({
+        session,
+        menu,
+        transcript: "",
+        intent: "CONFIRM_ORDER",
+        status: "clarified",
+        replyText: CONFIRM_EMPTY_REPLY,
+        draft: session.draft,
+        persist: false,
+        timings,
+        usage: ZERO_USAGE,
+        warnings: [],
+      });
+    }
+    return this.placeOrder({
+      session,
+      menu,
+      transcript: "",
+      intent: "CONFIRM_ORDER",
+      timings,
+      usage: ZERO_USAGE,
+      warnings: [],
+    });
+  }
+
+  async cancel(sessionId: string): Promise<TurnResult> {
+    const startedAt = now();
+    const { session, menu } = await this.load(sessionId);
+    return this.clearOrder({
+      session,
+      menu,
+      transcript: "",
+      intent: "CANCEL_ORDER",
+      timings: { startedAt, speechToText: 0, decision: 0, parse: 0 },
+      usage: ZERO_USAGE,
+      warnings: [],
+    });
+  }
+
+  private async load(sessionId: string): Promise<{ session: StoredSession; menu: Menu }> {
+    const session = await this.deps.store.load(sessionId);
+    if (!session) throw new SessionNotFoundError(sessionId);
+    const menu = await this.deps.menus.get(session.menuId);
+    return { session, menu };
+  }
+
+  private async runTurn(input: {
+    session: StoredSession;
+    menu: Menu;
+    transcript: string;
+    timings: PendingTimings;
+  }): Promise<TurnResult> {
+    const { session, menu, transcript } = input;
+
+    const decisionStart = now();
+    const answer = await this.deps.decision.choose(transcript, INTENT_QUESTION);
+    const timings: PendingTimings = { ...input.timings, decision: now() - decisionStart };
+    const usage = addUsage(ZERO_USAGE, answer.usage);
+    const intent: Intent = isIntent(answer.choice) ? answer.choice : "OTHER";
+
+    if (intent === "CONFIRM_ORDER") {
+      const cart = buildCartView(menu, session.draft);
+      if (cart.lines.length === 0) {
+        return this.finish({
+          session,
+          menu,
+          transcript,
+          intent,
+          status: "clarified",
+          replyText: CONFIRM_EMPTY_REPLY,
+          draft: session.draft,
+          persist: false,
+          timings,
+          usage,
+          warnings: [],
+        });
+      }
+      return this.placeOrder({ session, menu, transcript, intent, timings, usage, warnings: [] });
+    }
+
+    if (intent === "CANCEL_ORDER") {
+      return this.clearOrder({ session, menu, transcript, intent, timings, usage, warnings: [] });
+    }
+
+    if (intent === "OTHER") {
+      return this.finish({
+        session,
+        menu,
+        transcript,
+        intent,
+        status: "other",
+        replyText: OTHER_REPLY,
+        draft: session.draft,
+        persist: false,
+        timings,
+        usage,
+        warnings: [],
+      });
+    }
+
+    const parseStart = now();
+    let proposed;
+    try {
+      proposed = await this.deps.language.proposePatch({ transcript, menu, draft: session.draft });
+    } catch (error) {
+      if (error instanceof ModelOutputError) {
+        return this.finish({
+          session,
+          menu,
+          transcript,
+          intent,
+          status: "clarified",
+          replyText: PARSE_RETRY_REPLY,
+          draft: session.draft,
+          persist: false,
+          timings: { ...timings, parse: now() - parseStart },
+          usage,
+          warnings: [],
+        });
+      }
+      throw error;
+    }
+    const parseMs = now() - parseStart;
+    const totalUsage = addUsage(usage, proposed.usage);
+    const applied = applyPatch(menu, session.draft, proposed.patch);
+    if (!applied.ok) {
+      return this.finish({
+        session,
+        menu,
+        transcript,
+        intent,
+        status: "clarified",
+        replyText: PATCH_ERROR_REPLIES[applied.error.code],
+        draft: session.draft,
+        persist: false,
+        timings: { ...timings, parse: parseMs },
+        usage: totalUsage,
+        warnings: [],
+      });
+    }
+
+    const cart = buildCartView(menu, applied.draft);
+    const replyText =
+      cart.lines.length === 0
+        ? EMPTY_AFTER_CHANGE_REPLY
+        : `${summarizeApplied(menu, proposed.patch)} Your total is ${formatMoney(cart.subtotalMinor, cart.currency)}. Tap Place order or say confirm.`;
+
+    return this.finish({
+      session,
+      menu,
+      transcript,
+      intent,
+      status: "applied",
+      replyText,
+      draft: applied.draft,
+      persist: true,
+      timings: { ...timings, parse: parseMs },
+      usage: totalUsage,
+      warnings: [],
+    });
+  }
+
+  private async placeOrder(input: {
+    session: StoredSession;
+    menu: Menu;
+    transcript: string;
+    intent: Intent;
+    timings: PendingTimings;
+    usage: TokenUsage;
+    warnings: string[];
+  }): Promise<TurnResult> {
+    const { session, menu } = input;
+    const cart = buildCartView(menu, session.draft);
+    const placed = await this.deps.orders.place({
+      menuId: menu.id,
+      lines: cart.lines,
+      subtotalMinor: cart.subtotalMinor,
+      currency: cart.currency,
+    });
+    return this.finish({
+      session,
+      menu,
+      transcript: input.transcript,
+      intent: input.intent,
+      status: "confirmed",
+      replyText: `Order placed. Your order number is ${placed.externalId}.`,
+      draft: emptyDraft(),
+      persist: true,
+      order: { externalId: placed.externalId, totalMinor: cart.subtotalMinor, currency: cart.currency },
+      timings: input.timings,
+      usage: input.usage,
+      warnings: input.warnings,
+    });
+  }
+
+  private async clearOrder(input: {
+    session: StoredSession;
+    menu: Menu;
+    transcript: string;
+    intent: Intent;
+    timings: PendingTimings;
+    usage: TokenUsage;
+    warnings: string[];
+  }): Promise<TurnResult> {
+    return this.finish({
+      session: input.session,
+      menu: input.menu,
+      transcript: input.transcript,
+      intent: input.intent,
+      status: "cancelled",
+      replyText: CANCEL_REPLY,
+      draft: emptyDraft(),
+      persist: true,
+      timings: input.timings,
+      usage: input.usage,
+      warnings: input.warnings,
+    });
+  }
+
+  private async finish(input: FinishInput): Promise<TurnResult> {
+    if (input.persist) {
+      await this.deps.store.save({ ...input.session, draft: input.draft });
+    }
+
+    const warnings = [...input.warnings];
+    let replyAudio: { bytes: Uint8Array; mimeType: string } | undefined;
+    const speechStart = now();
+    if (this.deps.textToSpeech) {
+      try {
+        const speech = await this.deps.textToSpeech.synthesize(input.replyText);
+        replyAudio = { bytes: speech.bytes, mimeType: speech.mimeType };
+      } catch {
+        warnings.push("text_to_speech_failed");
+      }
+    }
+    const finishedAt = now();
+
+    const result: TurnResult = {
+      sessionId: input.session.id,
+      transcript: input.transcript,
+      intent: input.intent,
+      status: input.status,
+      cart: buildCartView(input.menu, input.draft),
+      replyText: input.replyText,
+      timingsMs: {
+        speechToText: input.timings.speechToText,
+        decision: input.timings.decision,
+        parse: input.timings.parse,
+        textToSpeech: finishedAt - speechStart,
+        total: finishedAt - input.timings.startedAt,
+      },
+      usage: input.usage,
+      warnings,
+    };
+    if (replyAudio) result.replyAudio = replyAudio;
+    if (input.order) result.order = input.order;
+    return result;
+  }
+}

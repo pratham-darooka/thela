@@ -1,0 +1,135 @@
+{
+  "id": "mocha-house",
+  "name": "Mocha House",
+  "currency": "INR",
+  "optionGroups": [
+    {
+      "id": "size",
+      "name": "Size",
+      "min": 1,
+      "max": 1,
+      "defaultOptionId": "medium",
+      "options": [
+        { "id": "small", "name": "Small", "aliases": ["small", "little"], "priceDeltaMinor": -3000, "available": true },
+        { "id": "medium", "name": "Medium", "aliases": ["medium", "regular"], "priceDeltaMinor": 0, "available": true },
+        { "id": "large", "name": "Large", "aliases": ["large", "big"], "priceDeltaMinor": 4000, "available": true }
+      ]
+    },
+    {
+      "id": "milk",
+      "name": "Milk",
+      "min": 0,
+      "max": 1,
+      "defaultOptionId": "whole",
+      "options": [
+        { "id": "whole", "name": "Whole Milk", "aliases": ["whole milk", "whole", "regular milk"], "priceDeltaMinor": 0, "available": true },
+        { "id": "oat", "name": "Oat Milk", "aliases": ["oat milk", "oat"], "priceDeltaMinor": 4000, "available": true },
+        { "id": "almond", "name": "Almond Milk", "aliases": ["almond milk", "almond"], "priceDeltaMinor": 4000, "available": true }
+      ]
+    },
+    {
+      "id": "extras",
+      "name": "Extras",
+      "min": 0,
+      "max": 3,
+      "options": [
+        { "id": "extra-shot", "name": "Extra Espresso Shot", "aliases": ["extra shot", "espresso shot", "shot"], "priceDeltaMinor": 4000, "available": true },
+        { "id": "vanilla", "name": "Vanilla Syrup", "aliases": ["vanilla syrup", "vanilla"], "priceDeltaMinor": 3000, "available": true },
+        { "id": "caramel", "name": "Caramel Syrup", "aliases": ["caramel syrup", "caramel"], "priceDeltaMinor": 3000, "available": true },
+        { "id": "whipped-cream", "name": "Whipped Cream", "aliases": ["whipped cream", "whipped"], "priceDeltaMinor": 2000, "available": true }
+      ]
+    }
+  ],
+  "items": [
+    {
+      "id": "hot-latte",
+      "name": "Hot Latte",
+      "category": "Coffee",
+      "description": "Double espresso with steamed milk.",
+      "aliases": ["latte", "cafe latte"],
+      "priceMinor": 28000,
+      "optionGroupIds": ["size", "milk", "extras"]
+    },
+    {
+      "id": "iced-latte",
+      "name": "Iced Latte",
+      "category": "Coffee",
+      "description": "Chilled espresso and milk over ice.",
+      "aliases": ["iced latte", "cold latte"],
+      "priceMinor": 30000,
+      "optionGroupIds": ["size", "milk", "extras"]
+    },
+    {
+      "id": "mocha",
+      "name": "Cafe Mocha",
+      "category": "Coffee",
+      "description": "Espresso, dark chocolate, and steamed milk.",
+      "aliases": ["mocha"],
+      "priceMinor": 34000,
+      "optionGroupIds": ["size", "milk", "extras"]
+    },
+    {
+      "id": "cold-brew",
+      "name": "Cold Brew",
+      "category": "Coffee",
+      "description": "Slow-steeped for 16 hours. Served black over ice.",
+      "aliases": ["cold brew", "cold coffee"],
+      "priceMinor": 29000,
+      "optionGroupIds": ["size", "extras"]
+    },
+    {
+      "id": "filter-coffee",
+      "name": "Filter Coffee",
+      "category": "Coffee",
+      "description": "South Indian style decoction with hot milk.",
+      "aliases": ["filter coffee", "filter kaapi"],
+      "priceMinor": 14000,
+      "optionGroupIds": ["size"]
+    },
+    {
+      "id": "masala-chai",
+      "name": "Masala Chai",
+      "category": "Tea & More",
+      "description": "Slow-brewed with ginger, cardamom, and milk.",
+      "aliases": ["chai", "masala chai", "tea"],
+      "priceMinor": 16000,
+      "optionGroupIds": ["size"]
+    },
+    {
+      "id": "hot-chocolate",
+      "name": "Hot Chocolate",
+      "category": "Tea & More",
+      "description": "Dark cocoa with steamed milk.",
+      "aliases": ["hot chocolate", "hot cocoa", "cocoa"],
+      "priceMinor": 27000,
+      "optionGroupIds": ["size", "milk", "extras"]
+    },
+    {
+      "id": "almond-croissant",
+      "name": "Almond Croissant",
+      "category": "Bakery",
+      "description": "Butter croissant with almond cream and toasted flakes.",
+      "aliases": ["croissant", "almond croissant"],
+      "priceMinor": 22000,
+      "optionGroupIds": []
+    },
+    {
+      "id": "chocolate-brownie",
+      "name": "Chocolate Brownie",
+      "category": "Bakery",
+      "description": "Fudgy brownie with dark chocolate chunks.",
+      "aliases": ["brownie"],
+      "priceMinor": 18000,
+      "optionGroupIds": []
+    },
+    {
+      "id": "paneer-tikka-sandwich",
+      "name": "Paneer Tikka Sandwich",
+      "category": "Kitchen",
+      "description": "Charred paneer tikka, mint chutney, and onion on toasted sourdough.",
+      "aliases": ["paneer sandwich", "paneer tikka sandwich", "sandwich"],
+      "priceMinor": 26000,
+      "optionGroupIds": []
+    }
+  ]
+}
