@@ -18,11 +18,18 @@ import {
 
 const samplePath = fileURLToPath(new URL("../../../examples/menus/mocha-house.json", import.meta.url));
 const menu: Menu = parseMenu(JSON.parse(readFileSync(samplePath, "utf8")) as unknown);
+const sadakPath = fileURLToPath(new URL("../../../examples/menus/sadak-chaap.json", import.meta.url));
+const sadakMenu: Menu = parseMenu(JSON.parse(readFileSync(sadakPath, "utf8")) as unknown);
 
-function makeService() {
+function makeService(activeMenu: Menu = menu) {
   const orders = new InMemoryOrderSink();
   const service = new KioskSessionService({
-    menus: { get: async (menuId: string) => (menuId === menu.id ? menu : (() => { throw new Error(`missing ${menuId}`); })()) },
+    menus: {
+      get: async (menuId: string) => {
+        if (menuId === activeMenu.id) return activeMenu;
+        throw new Error(`missing ${menuId}`);
+      },
+    },
     store: new InMemorySessionStore(),
     decision: new RuleBasedDecisionModel(),
     language: new RuleBasedLanguageModel(),
@@ -153,5 +160,103 @@ describe("rule-based voice ordering flow", () => {
     const result = await service.submitText(sessionId, "cancel my order");
     expect(result.status).toBe("cancelled");
     expect(result.cart.lines).toEqual([]);
+  });
+});
+
+describe("Sadak Chaap seed menu with the local parser", () => {
+  it("defaults a variant to Half, then applies Full and a quantity", async () => {
+    const { service } = makeService(sadakMenu);
+    const { sessionId } = await service.start("sadak-chaap");
+    const added = await service.submitText(sessionId, "I'd like an afghani chaap");
+    expect(added.status).toBe("applied");
+    expect(added.cart.lines[0]?.itemId).toBe("afghani-chaap-bestseller");
+    expect(added.cart.lines[0]?.options.map((option) => option.id)).toEqual(["afghani-chaap-bestseller--quantity--half-6pcs"]);
+    expect(added.cart.subtotalMinor).toBe(25900);
+
+    const full = await service.submitText(sessionId, "Make it full");
+    expect(full.status).toBe("applied");
+    expect(full.cart.lines[0]?.options.map((option) => option.id)).toEqual(["afghani-chaap-bestseller--quantity--full-12pcs"]);
+    expect(full.cart.subtotalMinor).toBe(45900);
+
+    const two = await service.submitText(sessionId, "Make it two");
+    expect(two.cart.lines[0]?.quantity).toBe(2);
+    expect(two.cart.subtotalMinor).toBe(91800);
+  });
+
+  it("applies a roll choice and handles a standalone drink line", async () => {
+    const { service } = makeService(sadakMenu);
+    const { sessionId } = await service.start("sadak-chaap");
+    const roll = await service.submitText(sessionId, "I'll take a chaap tikka roll with roomali");
+    expect(roll.status).toBe("applied");
+    expect(roll.cart.lines[0]?.options.map((option) => option.id)).toEqual(["chaap-tikka-roll--choice-of-roll--roomali"]);
+    expect(roll.cart.subtotalMinor).toBe(30900);
+
+    const drink = await service.submitText(sessionId, "Add a sweet lassi");
+    expect(drink.cart.lines).toHaveLength(2);
+    expect(drink.cart.lines[1]?.itemId).toBe("sweet-lassi");
+    expect(drink.cart.subtotalMinor).toBe(46800);
+
+    const removed = await service.submitText(sessionId, "Remove the sweet lassi");
+    expect(removed.status).toBe("applied");
+    expect(removed.cart.lines).toHaveLength(1);
+    expect(removed.cart.subtotalMinor).toBe(30900);
+  });
+
+  it("applies add-ons after with, including names that match standalone items", async () => {
+    const { service } = makeService(sadakMenu);
+    const { sessionId } = await service.start("sadak-chaap");
+    const biryani = await service.submitText(sessionId, "I'd like a paneer makhani biryani with sweet lassi and boondi raita");
+    expect(biryani.status).toBe("applied");
+    expect(biryani.cart.lines[0]?.itemId).toBe("paneer-makhani-biryani-chefs-special");
+    expect(biryani.cart.lines[0]?.options.map((option) => option.id)).toEqual([
+      "paneer-makhani-biryani-chefs-special--beverages--sweet-lassi-300-ml",
+      "paneer-makhani-biryani-chefs-special--sides--boondi-raita-250ml",
+    ]);
+    expect(biryani.cart.subtotalMinor).toBe(69300);
+
+    const noRaita = await service.submitText(sessionId, "Remove the boondi raita");
+    expect(noRaita.status).toBe("applied");
+    expect(noRaita.cart.lines[0]?.options.map((option) => option.id)).toEqual([
+      "paneer-makhani-biryani-chefs-special--beverages--sweet-lassi-300-ml",
+    ]);
+    expect(noRaita.cart.subtotalMinor).toBe(60800);
+
+    const noLassi = await service.submitText(sessionId, "without sweet lassi");
+    expect(noLassi.status).toBe("applied");
+    expect(noLassi.cart.lines[0]?.options).toEqual([]);
+    expect(noLassi.cart.subtotalMinor).toBe(46900);
+  });
+
+  it("applies a preparation choice and an optional add-on to a chaap", async () => {
+    const { service } = makeService(sadakMenu);
+    const { sessionId } = await service.start("sadak-chaap");
+    const added = await service.submitText(sessionId, "I'd like a malai chaap with vegan");
+    expect(added.status).toBe("applied");
+    expect(added.cart.lines[0]?.options.map((option) => option.id)).toEqual([
+      "malai-chaap--quantity--half-6pcs",
+      "malai-chaap--choice-of-preparation--vegan",
+    ]);
+    expect(added.cart.subtotalMinor).toBe(28900);
+
+    const full = await service.submitText(sessionId, "Make it full");
+    expect(full.cart.subtotalMinor).toBe(48900);
+
+    const onions = await service.submitText(sessionId, "Add extra creamy onions");
+    expect(onions.status).toBe("applied");
+    expect(onions.cart.subtotalMinor).toBe(55800);
+
+    const noOnions = await service.submitText(sessionId, "Remove extra creamy onions");
+    expect(noOnions.cart.subtotalMinor).toBe(48900);
+  });
+
+  it("clarifies unavailable items and two separate items", async () => {
+    const { service } = makeService(sadakMenu);
+    const { sessionId } = await service.start("sadak-chaap");
+    const soldOut = await service.submitText(sessionId, "I'd like a hakka noodles meal box");
+    expect(soldOut.status).toBe("clarified");
+    expect(soldOut.replyText).toBe("Sorry, that item is not available right now.");
+    const twoItems = await service.submitText(sessionId, "I'll take a chaap tikka roll and a sweet lassi");
+    expect(twoItems.status).toBe("clarified");
+    expect(twoItems.cart.lines).toEqual([]);
   });
 });

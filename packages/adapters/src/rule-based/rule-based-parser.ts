@@ -13,6 +13,7 @@ import type {
 import { ModelOutputError } from "@voice-kiosk/core";
 
 type AliasMatch = { id: string; start: number; end: number; length: number };
+type Candidate = { id: string; phrases: string[] };
 
 const NUMBER_WORDS: Record<string, number> = {
   one: 1,
@@ -71,15 +72,21 @@ function aliasesFor(name: string, aliases: string[] | undefined): string[] {
   return [...all];
 }
 
-/** Find non-overlapping alias matches. Longer aliases win over shorter ones. */
-function findMatches(text: string, candidates: Array<{ id: string; phrases: string[] }>): AliasMatch[] {
+/**
+ * Find non-overlapping alias matches. Longer aliases win over shorter ones.
+ * Matches that overlap an excluded span (for example, a matched item name) are ignored.
+ */
+function findMatches(text: string, candidates: Candidate[], exclude: AliasMatch[] = []): AliasMatch[] {
   const raw: AliasMatch[] = [];
   for (const candidate of candidates) {
     for (const phrase of candidate.phrases) {
       const pattern = new RegExp(`\\b${escapeRegExp(phrase)}(?:s|es)?\\b`, "g");
       let match: RegExpExecArray | null;
       while ((match = pattern.exec(text)) !== null) {
-        raw.push({ id: candidate.id, start: match.index, end: match.index + match[0].length, length: match[0].length });
+        const start = match.index;
+        const end = start + match[0].length;
+        if (exclude.some((other) => start < other.end && other.start < end)) continue;
+        raw.push({ id: candidate.id, start, end, length: match[0].length });
       }
     }
   }
@@ -136,26 +143,48 @@ function lastLine(lines: OrderLine[], predicate: (line: OrderLine) => boolean): 
   return undefined;
 }
 
+function itemCandidates(menu: Menu): Candidate[] {
+  return menu.items.map((item) => ({ id: item.id, phrases: aliasesFor(item.name, item.aliases) }));
+}
+
+function optionCandidates(groups: OptionGroup[]): Candidate[] {
+  return groups.flatMap((group) =>
+    group.options.map((option) => ({ id: option.id, phrases: aliasesFor(option.name, option.aliases) })),
+  );
+}
+
+/**
+ * Resolve option phrases only against the groups of one item.
+ * Real menus repeat names such as "Full", "Roomali", or "Sweet Lassi" on many items,
+ * and each item owns its own option ids.
+ */
+function optionMatchesForItem(
+  menu: Menu,
+  item: MenuItem,
+  text: string,
+  exclude: AliasMatch[] = [],
+): AliasMatch[] {
+  return findMatches(text, optionCandidates(groupsOf(menu, item)), exclude);
+}
+
+function optionMatchesForLine(menu: Menu, line: OrderLine, text: string, exclude: AliasMatch[] = []): AliasMatch[] {
+  const item = itemOfLine(menu, line);
+  if (!item) return [];
+  return optionMatchesForItem(menu, item, text, exclude);
+}
+
 type Parsed = {
   text: string;
   itemMatches: AliasMatch[];
-  optionMatches: AliasMatch[];
   quantity: number | undefined;
 };
 
 function analyze(menu: Menu, text: string): Parsed {
-  const itemMatches = findMatches(
-    text,
-    menu.items.map((item) => ({ id: item.id, phrases: aliasesFor(item.name, item.aliases) })),
-  );
-  const optionMatches = findMatches(
-    text,
-    menu.optionGroups.flatMap((group) =>
-      group.options.map((option) => ({ id: option.id, phrases: aliasesFor(option.name, option.aliases) })),
-    ),
-  );
-  const masked = maskText(text, [...itemMatches, ...optionMatches]);
-  return { text, itemMatches, optionMatches, quantity: findNumber(masked) };
+  const itemMatches = findMatches(text, itemCandidates(menu));
+  // Option phrases only matter here to keep numbers inside option names, such as "300 ml", out of quantity detection.
+  const optionSpans = findMatches(text, optionCandidates(menu.optionGroups), itemMatches);
+  const masked = maskText(text, [...itemMatches, ...optionSpans]);
+  return { text, itemMatches, quantity: findNumber(masked) };
 }
 
 function buildOptionOps(
@@ -197,35 +226,24 @@ function buildOptionOps(
   return operations;
 }
 
-function lineSupportsAll(menu: Menu, line: OrderLine, optionIds: string[]): boolean {
-  const item = itemOfLine(menu, line);
-  if (!item) return false;
-  const groups = groupsOf(menu, item);
-  return optionIds.every((optionId) => groups.some((group) => group.options.some((option) => option.id === optionId)));
-}
-
 function handleRemove(menu: Menu, draft: OrderDraft, parsed: Parsed): OrderPatch {
   if (draft.lines.length === 0) throw new ModelOutputError("rule-based-parser", "nothing to remove");
-  const { itemMatches, optionMatches } = parsed;
-  const itemMatch = itemMatches[0];
+  const itemMatch = parsed.itemMatches[0];
 
-  if (itemMatch && optionMatches.length === 0) {
+  if (itemMatch) {
     const line = lastLine(draft.lines, (candidate) => candidate.itemId === itemMatch.id);
-    if (!line) throw new ModelOutputError("rule-based-parser", "item is not in the order");
-    return { operations: [{ op: "removeLine", lineId: line.id }] };
+    if (line) {
+      const optionIds = optionMatchesForLine(menu, line, parsed.text, [itemMatch]).map((match) => match.id);
+      if (optionIds.length > 0) return { operations: buildOptionOps(menu, line, optionIds, "remove") };
+      return { operations: [{ op: "removeLine", lineId: line.id }] };
+    }
   }
 
-  if (optionMatches.length > 0) {
-    const optionIds = optionMatches.map((match) => match.id);
-    const line = lastLine(
-      draft.lines,
-      (candidate) =>
-        lineSupportsAll(menu, candidate, optionIds) && (!itemMatch || candidate.itemId === itemMatch.id),
-    );
-    if (!line) throw new ModelOutputError("rule-based-parser", "no order line has that option");
-    return { operations: buildOptionOps(menu, line, optionIds, "remove") };
-  }
+  // The words may name an add-on that shares its name with a standalone item, such as "Sweet Lassi".
+  const target = findOptionTarget(menu, draft, parsed.text);
+  if (target) return { operations: buildOptionOps(menu, target.line, target.optionIds, "remove") };
 
+  if (itemMatch) throw new ModelOutputError("rule-based-parser", "item is not in the order");
   throw new ModelOutputError("rule-based-parser", "could not find what to remove");
 }
 
@@ -256,9 +274,10 @@ function handleAnother(menu: Menu, draft: OrderDraft, parsed: Parsed): OrderPatc
         operations: [{ op: "addLine", itemId: existing.itemId, quantity: 1, optionIds: [...existing.optionIds] }],
       };
     }
-    return {
-      operations: [{ op: "addLine", itemId: itemMatch.id, quantity: 1, optionIds: parsed.optionMatches.map((match) => match.id) }],
-    };
+    const item = menu.items.find((candidate) => candidate.id === itemMatch.id);
+    if (!item) throw new ModelOutputError("rule-based-parser", "item is not on the menu");
+    const optionIds = optionMatchesForItem(menu, item, parsed.text, [itemMatch]).map((match) => match.id);
+    return { operations: [{ op: "addLine", itemId: item.id, quantity: 1, optionIds }] };
   }
 
   const previous = draft.lines[draft.lines.length - 1];
@@ -268,52 +287,42 @@ function handleAnother(menu: Menu, draft: OrderDraft, parsed: Parsed): OrderPatc
   };
 }
 
-function handleItemAdd(menu: Menu, draft: OrderDraft, parsed: Parsed): OrderPatch {
-  if (parsed.itemMatches.length !== 1) {
-    throw new ModelOutputError("rule-based-parser", "only one item at a time is supported");
-  }
-  const itemMatch = parsed.itemMatches[0];
+function handleItemAdd(menu: Menu, draft: OrderDraft, parsed: Parsed, itemMatch: AliasMatch | undefined): OrderPatch {
   if (!itemMatch) throw new ModelOutputError("rule-based-parser", "no item found");
   const item = menu.items.find((candidate) => candidate.id === itemMatch.id);
   if (!item) throw new ModelOutputError("rule-based-parser", "item is not on the menu");
 
-  const fromAliases = new Set(parsed.optionMatches.map((match) => match.id));
-  const fromDraft = new Set<string>();
+  const explicit = new Set(optionMatchesForItem(menu, item, parsed.text, [itemMatch]).map((match) => match.id));
   const related = lastLine(draft.lines, (line) => line.itemId === item.id);
-  if (related) {
-    for (const optionId of related.optionIds) fromDraft.add(optionId);
-  }
 
   // Explicitly named options replace their group. Unnamed groups reuse the last line of the same item.
-  const groups = groupsOf(menu, item);
   const optionIds: string[] = [];
-  for (const group of groups) {
-    const explicit = group.options.filter((option) => fromAliases.has(option.id));
-    if (explicit.length > 0) {
-      optionIds.push(...explicit.map((option) => option.id));
+  for (const group of groupsOf(menu, item)) {
+    const chosen = group.options.filter((option) => explicit.has(option.id));
+    if (chosen.length > 0) {
+      optionIds.push(...chosen.map((option) => option.id));
       continue;
     }
-    const groupIds = new Set(group.options.map((option) => option.id));
-    const inherited = [...fromDraft].filter((optionId) => groupIds.has(optionId));
-    optionIds.push(...inherited);
+    if (related) {
+      const groupIds = new Set(group.options.map((option) => option.id));
+      optionIds.push(...related.optionIds.filter((groupId) => groupIds.has(groupId)));
+    }
   }
 
   const quantity = parsed.quantity ?? 1;
   return { operations: [{ op: "addLine", itemId: item.id, quantity, optionIds }] };
 }
 
-function handleOptionModify(menu: Menu, draft: OrderDraft, parsed: Parsed): OrderPatch {
-  if (draft.lines.length === 0) throw new ModelOutputError("rule-based-parser", "order is empty");
-  if (parsed.optionMatches.length === 0) throw new ModelOutputError("rule-based-parser", "no option found");
-  const optionIds = parsed.optionMatches.map((match) => match.id);
-  const itemMatch = parsed.itemMatches[0];
-  const line = lastLine(draft.lines, (candidate) => {
-    if (!lineSupportsAll(menu, candidate, optionIds)) return false;
-    return itemMatch ? candidate.itemId === itemMatch.id : true;
-  });
-  if (!line) throw new ModelOutputError("rule-based-parser", "no order line supports that option");
-  // Single-select groups replace their choice. Multi-select groups add the new choices.
-  return { operations: buildOptionOps(menu, line, optionIds, "add") };
+type OptionTarget = { line: OrderLine; optionIds: string[] };
+
+function findOptionTarget(menu: Menu, draft: OrderDraft, text: string, exclude: AliasMatch[] = []): OptionTarget | undefined {
+  for (let index = draft.lines.length - 1; index >= 0; index -= 1) {
+    const line = draft.lines[index];
+    if (!line) continue;
+    const optionIds = optionMatchesForLine(menu, line, text, exclude).map((match) => match.id);
+    if (optionIds.length > 0) return { line, optionIds };
+  }
+  return undefined;
 }
 
 function parseDraft(menu: Menu, draft: OrderDraft, transcript: string): OrderPatch {
@@ -329,36 +338,53 @@ function parseDraft(menu: Menu, draft: OrderDraft, transcript: string): OrderPat
     return handleAnother(menu, draft, parsed);
   }
 
-  const hasModifierTarget = parsed.itemMatches.length > 0 || parsed.optionMatches.length > 0;
-  if (hasModifierTarget && parsed.quantity !== undefined && QUANTITY_CHANGE_PATTERN.test(text)) {
-    return handleQuantityChange(menu, draft, parsed);
+  // A phrase after "with" can name an add-on that also exists as a standalone item, such as "Sweet Lassi".
+  // Treat it as an add-on when the primary item has a matching option. Otherwise the turn has two items.
+  let itemMatches = parsed.itemMatches;
+  if (itemMatches.length > 1) {
+    const primary = itemMatches[0];
+    const primaryItem = primary ? menu.items.find((candidate) => candidate.id === primary.id) : undefined;
+    const options = primary && primaryItem ? optionMatchesForItem(menu, primaryItem, text, [primary]) : [];
+    const attached = itemMatches.slice(1).every((match) => {
+      if (!primary) return false;
+      const afterWith = /\bwith\b/.test(text.slice(primary.end, match.start));
+      return afterWith && options.some((option) => option.start < match.end && match.start < option.end);
+    });
+    if (!attached) throw new ModelOutputError("rule-based-parser", "only one item at a time is supported");
+    itemMatches = [itemMatches[0]!];
   }
 
-  if (parsed.itemMatches.length > 1) {
-    throw new ModelOutputError("rule-based-parser", "only one item at a time is supported");
-  }
-
-  if (parsed.itemMatches.length === 1) {
-    const itemMatch = parsed.itemMatches[0];
+  if (itemMatches.length === 1) {
+    const itemMatch = itemMatches[0];
     const item = itemMatch ? menu.items.find((candidate) => candidate.id === itemMatch.id) : undefined;
-    // "Make it a large latte" changes the latte when it is already in the order.
-    if (QUANTITY_CHANGE_PATTERN.test(text) && !ADD_HINT_PATTERN.test(text) && item) {
+    if (!item || !itemMatch) throw new ModelOutputError("rule-based-parser", "item is not on the menu");
+
+    if (parsed.quantity !== undefined && QUANTITY_CHANGE_PATTERN.test(text)) {
+      return handleQuantityChange(menu, draft, parsed);
+    }
+
+    const explicit = optionMatchesForItem(menu, item, text, [itemMatch]);
+    // "Make it a large latte" or "make the chaap full" changes the open line when the item is in the order.
+    if (QUANTITY_CHANGE_PATTERN.test(text) && !ADD_HINT_PATTERN.test(text)) {
       const line = lastLine(draft.lines, (candidate) => candidate.itemId === item.id);
       if (line) {
-        if (parsed.optionMatches.length === 0) throw new ModelOutputError("rule-based-parser", "no option found");
-        return { operations: buildOptionOps(menu, line, parsed.optionMatches.map((match) => match.id), "add") };
+        if (explicit.length === 0) throw new ModelOutputError("rule-based-parser", "no option found");
+        return { operations: buildOptionOps(menu, line, explicit.map((match) => match.id), "add") };
       }
     }
-    const isAdd = ADD_HINT_PATTERN.test(text) || parsed.quantity !== undefined || parsed.optionMatches.length === 0;
-    if (isAdd) return handleItemAdd(menu, draft, parsed);
+    const isAdd = ADD_HINT_PATTERN.test(text) || parsed.quantity !== undefined || explicit.length === 0;
+    if (isAdd) return handleItemAdd(menu, draft, parsed, itemMatch);
     throw new ModelOutputError("rule-based-parser", "could not understand the request");
   }
 
-  if (parsed.optionMatches.length > 0) {
-    return handleOptionModify(menu, draft, parsed);
+  // No item name. The words may name an option on an open line, or a new quantity.
+  const target = findOptionTarget(menu, draft, text);
+  if (target) {
+    // Single-select groups replace their choice. Multi-select groups add the new choices.
+    return { operations: buildOptionOps(menu, target.line, target.optionIds, "add") };
   }
 
-  if (QUANTITY_CHANGE_PATTERN.test(text) && parsed.quantity !== undefined && draft.lines.length > 0) {
+  if (parsed.quantity !== undefined && QUANTITY_CHANGE_PATTERN.test(text) && draft.lines.length > 0) {
     return handleQuantityChange(menu, draft, parsed);
   }
 
@@ -369,6 +395,7 @@ function parseDraft(menu: Menu, draft: OrderDraft, transcript: string): OrderPat
  * Zero-dependency order parser for local demos and tests.
  * It matches menu aliases in the transcript and emits a typed patch.
  * It supports single-item add, option changes, quantity changes, line removal, and "another".
+ * Option phrases resolve against the groups of the item or open line they belong to.
  */
 export class RuleBasedLanguageModel implements LanguageModel {
   async proposePatch(input: ProposePatchInput): Promise<ProposedPatch> {
