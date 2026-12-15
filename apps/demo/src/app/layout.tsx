@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Mocha House voice kiosk · voice-kiosk demo",
+  title: "voice-kiosk demo · Voice ordering for restaurant kiosks",
   description: "Open voice ordering layer for restaurant kiosks. Speak an order, confirm on screen, send it to the POS.",
 };
 

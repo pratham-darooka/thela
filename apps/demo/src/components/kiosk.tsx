@@ -1,7 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { formatMoney, type CartView, type Menu } from "@voice-kiosk/core";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import {
+  formatMoney,
+  type CartView,
+  type Menu,
+  type MenuItem,
+  type MenuOption,
+  type OptionGroup,
+} from "@voice-kiosk/core";
 import { readApiError, type SessionJson, type TurnAudioJson, type TurnJson } from "@/lib/turn-json";
 import type { ProviderStatus } from "@/server/runtime";
 
@@ -16,15 +23,30 @@ type Message = {
 
 type PlacedOrder = { externalId: string; totalMinor: number; currency: string };
 
-const SAMPLE_UTTERANCES = [
-  "I'd like a large oat milk latte",
-  "Add an extra shot",
-  "Make it two",
-  "I'll take a brownie",
-  "Remove the brownie",
-  "Another latte",
-  "That's all",
-];
+const SAMPLE_UTTERANCES: Record<string, string[]> = {
+  "sadak-chaap": [
+    "I'd like an afghani chaap",
+    "Make it full",
+    "Add a chaap tikka roll with roomali",
+    "I'll take a sweet lassi",
+    "Remove the sweet lassi",
+    "That's all",
+  ],
+  "mocha-house": [
+    "I'd like a large oat milk latte",
+    "Add an extra shot",
+    "Make it two",
+    "I'll take a brownie",
+    "Remove the brownie",
+    "Another latte",
+    "That's all",
+  ],
+};
+
+const SAMPLE_PLACEHOLDERS: Record<string, string> = {
+  "sadak-chaap": "Type your order, like: an afghani chaap",
+  "mocha-house": "Type your order, like: a large oat milk latte",
+};
 
 const STATUS_LABEL: Record<TurnJson["status"], string> = {
   applied: "Order updated",
@@ -88,6 +110,47 @@ function phaseText(phase: Phase, seconds: number): string {
     case "error":
       return "Offline";
   }
+}
+
+function formatOptionChoice(option: MenuOption, currency: string): string {
+  if (option.priceDeltaMinor === 0) return option.name;
+  const sign = option.priceDeltaMinor > 0 ? "+" : "−";
+  return `${option.name} ${sign}${formatMoney(Math.abs(option.priceDeltaMinor), currency)}`;
+}
+
+function MenuCategory({
+  name,
+  count,
+  defaultOpen,
+  children,
+}: {
+  name: string;
+  count: number;
+  defaultOpen: boolean;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <details
+      open={open}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+      className="group rounded-2xl border border-stone-200 bg-stone-50/60 dark:border-stone-800 dark:bg-stone-950/40"
+    >
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-2xl px-3 py-2.5 text-sm font-semibold text-stone-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600 dark:text-stone-100 dark:focus-visible:outline-amber-300 [&::-webkit-details-marker]:hidden">
+        <span>{name}</span>
+        <span className="flex items-center gap-1.5 text-xs font-medium text-stone-500 tabular-nums dark:text-stone-400">
+          {count} {count === 1 ? "item" : "items"}
+          <span
+            aria-hidden="true"
+            className="inline-block motion-safe:transition-transform group-open:rotate-180"
+          >
+            ▾
+          </span>
+        </span>
+      </summary>
+      <div className="border-t border-stone-200 px-3 py-1.5 dark:border-stone-800">{children}</div>
+    </details>
+  );
 }
 
 export function Kiosk({ menu, providers }: { menu: Menu; providers: ProviderStatus }) {
@@ -370,6 +433,23 @@ export function Kiosk({ menu, providers }: { menu: Menu; providers: ProviderStat
     { label: `Order parser: ${providers.parser === "llm" ? "LLM" : "local parser"}`, on: providers.parser === "llm" },
   ];
 
+  const samples = SAMPLE_UTTERANCES[menu.id] ?? menu.items.slice(0, 4).map((item) => item.name);
+  const placeholder = SAMPLE_PLACEHOLDERS[menu.id] ?? `Type your order, like: ${menu.items[0]?.name ?? "a coffee"}`;
+  const groupById = new Map(menu.optionGroups.map((group) => [group.id, group]));
+  const categories: Array<{ name: string; items: MenuItem[] }> = [];
+  for (const item of menu.items) {
+    const existing = categories.find((category) => category.name === item.category);
+    if (existing) existing.items.push(item);
+    else categories.push({ name: item.category, items: [item] });
+  }
+  const allCategoriesOpen = menu.items.length <= 30;
+  const customisationsFor = (item: MenuItem): Array<{ group: OptionGroup; options: MenuOption[] }> =>
+    item.optionGroupIds
+      .map((groupId) => groupById.get(groupId))
+      .filter((group): group is OptionGroup => group !== undefined)
+      .map((group) => ({ group, options: group.options.filter((option) => option.available) }))
+      .filter((entry) => entry.options.length > 0);
+
   return (
     <div className="min-h-dvh">
       <header className="border-b border-stone-300/60 dark:border-stone-800">
@@ -398,7 +478,7 @@ export function Kiosk({ menu, providers }: { menu: Menu; providers: ProviderStat
       </header>
 
       <main className="mx-auto grid max-w-6xl gap-5 px-4 py-6 sm:px-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] lg:py-8">
-        <section aria-labelledby="talk-heading" className={`${CARD} flex flex-col p-5 sm:p-6`}>
+        <section aria-labelledby="talk-heading" className={`${CARD} flex flex-col p-5 sm:p-6 lg:self-start`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 id="talk-heading" className="text-lg font-semibold">
               Talk to the kiosk
@@ -476,7 +556,7 @@ export function Kiosk({ menu, providers }: { menu: Menu; providers: ProviderStat
               readOnly={locked}
               autoComplete="off"
               maxLength={500}
-              placeholder="Type your order, like: a large oat milk latte"
+              placeholder={placeholder}
               aria-busy={locked}
               className="min-w-0 flex-1 rounded-2xl border border-stone-300 bg-white px-4 py-3 text-base text-stone-900 placeholder:text-stone-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600 read-only:opacity-60 dark:border-stone-700 dark:bg-stone-950 dark:text-stone-100 dark:placeholder:text-stone-400 dark:focus-visible:outline-amber-300"
             />
@@ -519,7 +599,7 @@ export function Kiosk({ menu, providers }: { menu: Menu; providers: ProviderStat
               Try saying
             </p>
             <ul aria-labelledby="samples-heading" className="mt-2 flex flex-wrap gap-2">
-              {SAMPLE_UTTERANCES.map((sample) => (
+              {samples.map((sample) => (
                 <li key={sample}>
                   <button type="button" disabled={locked} onClick={() => void sendText(sample)} className={CHIP_BUTTON}>
                     {sample}
@@ -670,20 +750,33 @@ export function Kiosk({ menu, providers }: { menu: Menu; providers: ProviderStat
           </section>
 
           <section aria-labelledby="menu-heading" className={`${CARD} p-5 sm:p-6`}>
-            <h2 id="menu-heading" className="text-lg font-semibold">
-              Menu
-            </h2>
-            <div className="mt-4 space-y-5">
-              {Array.from(new Set(menu.items.map((item) => item.category))).map((category) => (
-                <div key={category}>
-                  <h3 className="text-xs font-semibold tracking-wide text-stone-500 uppercase dark:text-stone-400">
-                    {category}
-                  </h3>
-                  <ul className="mt-2 space-y-2.5">
-                    {menu.items
-                      .filter((item) => item.category === category)
-                      .map((item) => (
-                        <li key={item.id} className="flex items-start justify-between gap-3">
+            <div className="flex items-baseline justify-between gap-2">
+              <h2 id="menu-heading" className="text-lg font-semibold">
+                Menu
+              </h2>
+              <span className="text-xs font-medium text-stone-500 tabular-nums dark:text-stone-400">
+                {menu.items.length} items
+              </span>
+            </div>
+            {menu.source ? (
+              <p className="mt-1 text-xs text-stone-500 dark:text-stone-400">
+                Menu data: {menu.source.provider}
+                {menu.source.outlet ? `, ${menu.source.outlet}` : ""} · fetched {menu.source.fetchedAt}. Prices and
+                availability can change.
+              </p>
+            ) : null}
+            <div className="mt-3 space-y-2">
+              {categories.map((category, index) => (
+                <MenuCategory
+                  key={category.name}
+                  name={category.name}
+                  count={category.items.length}
+                  defaultOpen={allCategoriesOpen || index === 0}
+                >
+                  <ul className="divide-y divide-stone-200 dark:divide-stone-800">
+                    {category.items.map((item) => (
+                      <li key={item.id} className="py-2.5">
+                        <div className="flex items-start justify-between gap-3">
                           <div className="min-w-0">
                             <p className="text-sm font-medium">
                               {item.name}
@@ -700,33 +793,24 @@ export function Kiosk({ menu, providers }: { menu: Menu; providers: ProviderStat
                           <p className="shrink-0 text-sm font-medium tabular-nums">
                             {formatMoney(item.priceMinor, menu.currency)}
                           </p>
-                        </li>
-                      ))}
+                        </div>
+                        {customisationsFor(item).map(({ group, options }) => (
+                          <p
+                            key={group.id}
+                            className="mt-1 text-[11px] leading-relaxed text-stone-500 dark:text-stone-400"
+                          >
+                            <span className="font-medium text-stone-600 dark:text-stone-300">
+                              {group.name}
+                              {group.min >= 1 ? " (required)" : ""}:
+                            </span>{" "}
+                            {options.map((option) => formatOptionChoice(option, menu.currency)).join(" · ")}
+                          </p>
+                        ))}
+                      </li>
+                    ))}
                   </ul>
-                </div>
+                </MenuCategory>
               ))}
-            </div>
-
-            <div className="mt-5 border-t border-stone-200 pt-4 dark:border-stone-800">
-              <h3 className="text-xs font-semibold tracking-wide text-stone-500 uppercase dark:text-stone-400">Options</h3>
-              <ul className="mt-2 space-y-1.5 text-xs text-stone-600 dark:text-stone-300">
-                {menu.optionGroups.map((group) => (
-                  <li key={group.id}>
-                    <span className="font-semibold text-stone-800 dark:text-stone-100">
-                      {group.name}
-                      {group.min >= 1 ? " (required)" : ""}:
-                    </span>{" "}
-                    {group.options
-                      .filter((option) => option.available)
-                      .map((option) => {
-                        if (option.priceDeltaMinor === 0) return option.name;
-                        const sign = option.priceDeltaMinor > 0 ? "+" : "−";
-                        return `${option.name} ${sign}${formatMoney(Math.abs(option.priceDeltaMinor), menu.currency)}`;
-                      })
-                      .join(" · ")}
-                  </li>
-                ))}
-              </ul>
             </div>
           </section>
         </div>

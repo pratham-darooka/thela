@@ -28,10 +28,19 @@ export type AppRuntime = {
 };
 
 const RUNTIME_KEY = Symbol.for("voice-kiosk.runtime");
-const MENU_ID = "mocha-house";
+const DEFAULT_MENU_ID = "sadak-chaap";
+const MENU_ID_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
 const DEFAULT_ELEVENLABS_VOICE_ID = "JBFqnCBsd6RMkjVDRZzb";
 
-function resolveMenuDir(): string {
+function resolveMenuId(): string {
+  const menuId = (process.env.MENU_ID ?? DEFAULT_MENU_ID).trim().toLowerCase();
+  if (!MENU_ID_PATTERN.test(menuId)) {
+    throw new Error(`MENU_ID "${menuId}" is not a valid menu id. Use lowercase letters, digits, and hyphens.`);
+  }
+  return menuId;
+}
+
+function resolveMenuDir(menuId: string): string {
   const configured = process.env.MENU_DIR;
   const candidates = configured
     ? [path.resolve(configured)]
@@ -41,15 +50,16 @@ function resolveMenuDir(): string {
         path.resolve(process.cwd(), "..", "examples", "menus"),
       ];
   for (const candidate of candidates) {
-    if (existsSync(path.join(candidate, `${MENU_ID}.json`))) return candidate;
+    if (existsSync(path.join(candidate, `${menuId}.json`))) return candidate;
   }
-  throw new Error(`Menu file ${MENU_ID}.json was not found. Set MENU_DIR to the menu directory.`);
+  throw new Error(`Menu file ${menuId}.json was not found. Set MENU_DIR to the menu directory.`);
 }
 
 async function buildRuntime(): Promise<AppRuntime> {
   const env = process.env;
-  const menus = new FileMenuCatalog(resolveMenuDir());
-  const menu = await menus.get(MENU_ID);
+  const menuId = resolveMenuId();
+  const menus = new FileMenuCatalog(resolveMenuDir(menuId));
+  const menu = await menus.get(menuId);
 
   const decision = env.JEV_API_KEY
     ? new JevDecisionModel({
@@ -101,7 +111,7 @@ async function buildRuntime(): Promise<AppRuntime> {
   };
 }
 
-/** Return the process-wide runtime. It is created once and kept on globalThis across hot reloads. */
+/** Return the process-wide runtime for the MENU_ID menu. It is created once and kept on globalThis across hot reloads. */
 export async function getRuntime(): Promise<AppRuntime> {
   const store = globalThis as typeof globalThis & { [RUNTIME_KEY]?: Promise<AppRuntime> };
   let runtime = store[RUNTIME_KEY];
