@@ -43,9 +43,9 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000. The demo loads the Sadak Chaap seed menu by default. The live order panel sits above the conversation. To try the fictional sample menu, run `MENU_ID=mocha-house npm run dev`. Restart the server after you change `MENU_ID`.
+Open http://localhost:3000. The demo loads the Sadak Chaap seed menu by default. The live order panel sits above the conversation, and the order pad below it keeps the whole order in text. To try the fictional sample menu, run `MENU_ID=mocha-house npm run dev`. Restart the server after you change `MENU_ID`.
 
-The demo works without API keys. In that mode, the local rule-based router and parser handle the ordering flow. Typed text applies on its own after a short pause, or at once with Enter. The voice controls appear only when `SARVAM_API_KEY` is set.
+The demo works without API keys. In that mode, the local rule-based router and parser handle the ordering flow. Typed text goes into the order pad and applies on its own after a short pause, or at once with Enter. The voice controls appear only when `SARVAM_API_KEY` is set.
 
 To enable live providers, copy `.env.example` to `apps/demo/.env.local` and fill the keys you have. Restart `npm run dev` after you change the file. The header of the demo shows which providers are active.
 
@@ -64,10 +64,14 @@ To enable live providers, copy `.env.example` to `apps/demo/.env.local` and fill
 
 ## How the demo behaves
 
-- The live order panel sits above the conversation. Each applied turn updates the lines, the subtotal, and the item count in place.
-- There is no Send button. Typed text applies by itself after 1.1 seconds without a keystroke. Enter applies it at once.
-- `Confirm order` places the order. A spoken "confirm", "that's all", or "place my order" does the same. `Start over` clears the draft, and a spoken "cancel" does the same.
-- With `SARVAM_API_KEY`, `Start voice ordering` opens the microphone and listens hands-free. The kiosk starts a clip at the first speech-level frame, sends the clip after one second of silence, updates the order, and listens again. `Pause listening` closes the microphone.
+The kiosk works like a waiter with an order pad. The order panel sits above the conversation. The order pad below the conversation keeps the guest's whole order as text.
+
+- The live order panel shows the order that the pad describes. Each applied change updates the lines, the subtotal, and the item count in place.
+- The order pad never clears on its own. When typing pauses for 1.1 seconds, the kiosk reads the whole pad as one complete order and replaces the order above with it. Edit the pad to add, change, or remove items. Clear the pad to clear the order. Enter applies a pending change at once.
+- The kiosk reads the pad as a sequence of phrases. Separate items with commas, "and", or "then". A phrase after "with" stays an add-on when it names an option of the current item. Follow-up phrases such as "make it two" or "remove the sweet lassi" work in the same pad. One example: "2 full afghani chaap with sweet lassi, and a chaap tikka roll with roomali".
+- There is no Send button. `Confirm order` places the order and empties the pad for the next guest. A spoken "confirm", "that's all", or "place my order" does the same. `Start over` clears the pad and the draft, and a spoken "cancel" does the same.
+- `Quick add` chips append their phrase to the end of the pad and apply it at once.
+- With `SARVAM_API_KEY`, `Start voice ordering` opens the microphone and listens hands-free. Each finished utterance is transcribed, applied, and added to the pad, so voice and typing update the same order pad. `Pause listening` closes the microphone.
 - When `ELEVENLABS_API_KEY` is set, reply speech plays after each turn. Voice detection pauses while a reply plays, so the kiosk does not hear its own reply.
 
 ## Repository layout
@@ -116,7 +120,9 @@ Swiggy prices and availability change. This file is a snapshot for testing, not 
 7. Core `buildCartView` computes line prices and the subtotal in integer minor units from the menu.
 8. The reply text goes to the optional `TextToSpeech` adapter. A speech failure adds a warning and keeps the text reply.
 
-The API routes are `POST /api/session`, `POST /api/turn` (JSON text or multipart audio), `POST /api/confirm`, and `POST /api/cancel`. Errors return `{ "error": { "code", "message" } }` with a user-safe message. Provider details stay in the server log.
+The typed order pad takes a different path. `POST /api/compose` calls `composeText` with the full pad text. It skips the intent router. The `LanguageModel` runs with mode `compose` and an empty draft, and the result replaces the draft. Empty text clears the draft. A parse error or menu rule error keeps the previous draft and returns a clarification. Voice turns still use the steps above, and the demo appends an applied voice transcript to the pad.
+
+The API routes are `POST /api/session`, `POST /api/turn` (JSON text or multipart audio), `POST /api/compose`, `POST /api/confirm`, and `POST /api/cancel`. Errors return `{ "error": { "code", "message" } }` with a user-safe message. Provider details stay in the server log.
 
 ## Order patch operations
 
@@ -178,7 +184,7 @@ voice-kiosk evals (local mode, menu sadak-chaap)
 Cases passed: 7/7
 Cart exact match rate: 100.0%
 Clarification rate: 11.1% (2/18 turns)
-Latency p50: 4 ms, p95: 11 ms
+Latency p50: 5 ms, p95: 11 ms
 Tokens: 0 input, 0 output
 ```
 
@@ -191,14 +197,14 @@ The provider adapters use the endpoints and field names below. Do not change the
 - Sarvam STT: `POST https://api.sarvam.ai/speech-to-text`, header `api-subscription-key`, multipart `file`, `model`, `mode=transcribe`. The adapter strips MIME parameters such as `;codecs=opus`, because Sarvam rejects them.
 - TypeSafe Jev: `POST https://api.typesafe.ai/v1/systemone`, header `Authorization: Bearer`, body `{ model, state, questions }`. The adapter reads `answers.intent`.
 - ElevenLabs TTS: `POST https://api.elevenlabs.io/v1/text-to-speech/{voice_id}?output_format=mp3_44100_128`, header `xi-api-key`, body `{ text, model_id }`.
-- LLM parser: `{LLM_BASE_URL}/chat/completions` with Bearer auth. The adapter sends no `response_format` field and reads JSON from the reply text.
+- LLM parser: `{LLM_BASE_URL}/chat/completions` with Bearer auth. The input JSON has a `mode` field: `utterance` for one spoken phrase or `compose` for the whole order pad. The adapter sends no `response_format` field and reads JSON from the reply text.
 
 Verified live on 2026-12-15 and 2026-12-16 with synthetic speech clips from the macOS `say` command, sent as WAV uploads and through a Chromium fake microphone:
 
 - Sarvam speech to text with WAV audio and with a browser `MediaRecorder` recording (`audio/webm;codecs=opus`).
 - Jev intent routing for `ADD_ITEM`, `MODIFY_ITEM`, `CONFIRM_ORDER`, and `OTHER`.
-- Hands-free voice on the Sadak Chaap seed menu. `Start voice ordering` found the start and end of the utterance, sent the clip, and updated the cart with no Send action. "I'd like a full afghani chaap with a sweet lassi" gave Afghani Chaap (bestseller) with Full (12pcs) and Sweet Lassi for ₹598.
-- Typed "Make it two" applied on its own after the typing pause and gave ₹1,196. `Confirm order` returned an order number.
+- Hands-free voice on the Sadak Chaap seed menu. `Start voice ordering` found the start and end of the utterance, sent the clip, and wrote the transcript into the order pad with no Send action. "I'd like a full afghani chaap with a sweet lassi" gave Afghani Chaap (bestseller) with Full (12pcs) and Sweet Lassi for ₹598.
+- Typing ", make it two" at the end of the same pad applied on its own and rewrote the order to ₹1,196. `Confirm order` returned an order number and emptied the pad.
 
 Covered by tests with fake HTTP responses, but not verified against the live services:
 
@@ -225,7 +231,8 @@ Covered by tests with fake HTTP responses, but not verified against the live ser
 - Sessions are process-local. Do not run several server instances without a shared `SessionStore`.
 - `MENU_ID` is read once per server process. Restart the server after you change it.
 - Menu questions are not answered in v0. `OTHER` turns get a short guidance reply.
-- The local parser handles one item per utterance. It supports add, option change, quantity change, removal, and "another". Option phrases resolve against the groups of the matched item or open line. Phrases after "with" attach as add-ons when the item has a matching option. Two separate items joined by "and" get a clarification. A named item without a change verb is an add, so terse phrases such as "full afghani chaap" work. Complex phrasing needs the LLM parser.
+- The local parser handles one item per phrase. It supports add, option change, quantity change, removal, and "another". Option phrases resolve against the groups of the matched item or open line. Phrases after "with" attach as add-ons when the item has a matching option. Two separate items joined by "and" get a clarification in voice turns. A named item without a change verb is an add, so terse phrases such as "full afghani chaap" work.
+- In compose mode, the local parser splits the order pad on commas, periods, "and", "plus", "then", and "also". A phrase after "with" stays an add-on when it has no quantity or command of its own and matches an option of the current item. Each chunk runs against the draft built by the earlier chunks. Complex phrasing needs the LLM parser.
 - The local parser needs aliases for names with bracketed text. The seed file adds them for Sadak Chaap. A new menu needs its own aliases.
 - The Swiggy seed menu is a snapshot from 2026-12-15. Prices, availability, and items can change.
 - Hands-free voice uses an audio-level threshold to find speech and silence. Loud rooms can send noise clips, and quiet speech can be missed.
