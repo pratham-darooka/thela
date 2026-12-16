@@ -7,6 +7,10 @@ const nextConfig: NextConfig = {
     agentUpgrade: false,
   },
   transpilePackages: ["@thela/core", "@thela/adapters"],
+  outputFileTracingIncludes: {
+    "/*": ["../../examples/menus/*.json"],
+    "/api/*": ["../../examples/menus/*.json"],
+  },
   turbopack: {
     rules: {
       "*.css": {

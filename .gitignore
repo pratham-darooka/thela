@@ -17,6 +17,9 @@ coverage/
 .env.*.local
 !.env.example
 
+# Imported menus in local development
+data/
+
 # Logs and OS files
 npm-debug.log*
 .DS_Store

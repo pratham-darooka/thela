@@ -1,30 +1,32 @@
-import { existsSync } from "node:fs";
-import path from "node:path";
 import { KioskSessionService, type KioskSession, type Menu } from "@thela/core";
 import {
   ElevenLabsTextToSpeech,
-  FileMenuCatalog,
   InMemoryOrderSink,
   InMemorySessionStore,
   JevDecisionModel,
   LlmLanguageModel,
+  LlmMenuDrafter,
   RuleBasedDecisionModel,
   RuleBasedLanguageModel,
   SarvamSpeechToText,
 } from "@thela/adapters";
+import type { ProviderStatus } from "@/lib/types";
+import { createMenuCatalog, type ThelaMenuCatalog } from "./menu-store";
 
-export type ProviderStatus = {
-  speechInput: boolean;
-  speechOutput: boolean;
-  decision: "jev" | "local";
-  parser: "llm" | "local";
+
+export type LlmSettings = {
+  apiKey: string;
+  baseUrl: string;
+  model: string;
 };
 
 export type AppRuntime = {
   session: KioskSession;
+  catalog: ThelaMenuCatalog;
   menu: Menu;
   menuId: string;
   providers: ProviderStatus;
+  llm: LlmSettings | null;
 };
 
 const RUNTIME_KEY = Symbol.for("thela.runtime");
@@ -40,26 +42,16 @@ function resolveMenuId(): string {
   return menuId;
 }
 
-function resolveMenuDir(menuId: string): string {
-  const configured = process.env.MENU_DIR;
-  const candidates = configured
-    ? [path.resolve(configured)]
-    : [
-        path.join(process.cwd(), "examples", "menus"),
-        path.resolve(process.cwd(), "..", "..", "examples", "menus"),
-        path.resolve(process.cwd(), "..", "examples", "menus"),
-      ];
-  for (const candidate of candidates) {
-    if (existsSync(path.join(candidate, `${menuId}.json`))) return candidate;
-  }
-  throw new Error(`Menu file ${menuId}.json was not found. Set MENU_DIR to the menu directory.`);
+function resolveLlm(env: NodeJS.ProcessEnv): LlmSettings | null {
+  if (!env.LLM_API_KEY || !env.LLM_BASE_URL || !env.LLM_MODEL) return null;
+  return { apiKey: env.LLM_API_KEY, baseUrl: env.LLM_BASE_URL, model: env.LLM_MODEL };
 }
 
 async function buildRuntime(): Promise<AppRuntime> {
   const env = process.env;
   const menuId = resolveMenuId();
-  const menus = new FileMenuCatalog(resolveMenuDir(menuId));
-  const menu = await menus.get(menuId);
+  const catalog = createMenuCatalog();
+  const menu = await catalog.get(menuId);
 
   const decision = env.JEV_API_KEY
     ? new JevDecisionModel({
@@ -68,10 +60,8 @@ async function buildRuntime(): Promise<AppRuntime> {
       })
     : new RuleBasedDecisionModel();
 
-  const useLlm = Boolean(env.LLM_API_KEY && env.LLM_BASE_URL && env.LLM_MODEL);
-  const language = useLlm
-    ? new LlmLanguageModel({ apiKey: env.LLM_API_KEY ?? "", baseUrl: env.LLM_BASE_URL ?? "", model: env.LLM_MODEL ?? "" })
-    : new RuleBasedLanguageModel();
+  const llm = resolveLlm(env);
+  const language = llm ? new LlmLanguageModel(llm) : new RuleBasedLanguageModel();
 
   const speechToText = env.SARVAM_API_KEY
     ? new SarvamSpeechToText({
@@ -89,7 +79,7 @@ async function buildRuntime(): Promise<AppRuntime> {
     : undefined;
 
   const session = new KioskSessionService({
-    menus,
+    menus: catalog,
     store: new InMemorySessionStore(),
     orders: new InMemoryOrderSink(),
     decision,
@@ -100,15 +90,23 @@ async function buildRuntime(): Promise<AppRuntime> {
 
   return {
     session,
+    catalog,
     menu,
     menuId: menu.id,
+    llm,
     providers: {
       speechInput: Boolean(speechToText),
       speechOutput: Boolean(textToSpeech),
       decision: env.JEV_API_KEY ? "jev" : "local",
-      parser: useLlm ? "llm" : "local",
+      parser: llm ? "llm" : "local",
+      menuImport: Boolean(llm),
     },
   };
+}
+
+/** Build a menu drafter for the configured LLM, or null when no LLM key is set. */
+export function createMenuDrafter(runtime: AppRuntime): LlmMenuDrafter | null {
+  return runtime.llm ? new LlmMenuDrafter(runtime.llm) : null;
 }
 
 /** Return the process-wide runtime for the MENU_ID menu. It is created once and kept on globalThis across hot reloads. */

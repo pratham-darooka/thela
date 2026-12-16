@@ -1,4 +1,5 @@
-import type { CartView, Intent, TokenUsage, TurnResult, TurnStatus, TurnTimings } from "@thela/core";
+import type { CartView, Intent, Menu, TokenUsage, TurnResult, TurnStatus, TurnTimings } from "@thela/core";
+import type { MenuSummary } from "./types";
 
 export type TurnAudioJson = {
   base64: string;
@@ -23,13 +24,20 @@ export type SessionJson = {
   sessionId: string;
   menuId: string;
   cart: CartView;
+  menu?: Menu;
 };
 
-export type ApiErrorJson = {
-  error: {
-    code: string;
-    message: string;
-  };
+export type MenuImportJson = {
+  menu: Menu;
+  menus: MenuSummary[];
+  persisted: boolean;
+  attempts: number;
+  usage: TokenUsage;
+};
+
+export type ApiErrorInfo = {
+  code: string | null;
+  message: string;
 };
 
 function encodeBase64(bytes: Uint8Array): string {
@@ -58,14 +66,20 @@ export function serializeTurn(result: TurnResult): TurnJson {
   return json;
 }
 
-/** Read a user-safe message from an API error body. */
-export function readApiError(data: unknown): string {
+/** Read the error code and user-safe message from an API error body. */
+export function readApiErrorInfo(data: unknown): ApiErrorInfo {
   if (typeof data === "object" && data !== null && "error" in data) {
     const error = (data as { error: unknown }).error;
-    if (typeof error === "object" && error !== null && "message" in error) {
-      const message = (error as { message: unknown }).message;
-      if (typeof message === "string" && message.length > 0) return message;
+    if (typeof error === "object" && error !== null) {
+      const code = "code" in error && typeof (error as { code: unknown }).code === "string" ? (error as { code: string }).code : null;
+      const message = "message" in error && typeof (error as { message: unknown }).message === "string" ? (error as { message: string }).message : "";
+      if (message.length > 0) return { code, message };
     }
   }
-  return "Something went wrong. Please try again.";
+  return { code: null, message: "Something went wrong. Please try again." };
+}
+
+/** Read a user-safe message from an API error body. */
+export function readApiError(data: unknown): string {
+  return readApiErrorInfo(data).message;
 }
