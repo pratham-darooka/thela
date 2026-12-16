@@ -6,30 +6,47 @@ import {
   useRef,
   useState,
   type FormEvent,
-  type ReactNode,
+  type KeyboardEvent,
 } from "react";
+import Link from "next/link";
+import { AppShell } from "@astryxdesign/core/AppShell";
+import { Button } from "@astryxdesign/core/Button";
+import { Heading } from "@astryxdesign/core/Heading";
+import { Icon } from "@astryxdesign/core/Icon";
+import { IconButton } from "@astryxdesign/core/IconButton";
+import { Selector } from "@astryxdesign/core/Selector";
+import { Spinner } from "@astryxdesign/core/Spinner";
+import { Text } from "@astryxdesign/core/Text";
+import { TextArea } from "@astryxdesign/core/TextArea";
+import { MAX_ORDER_TEXT_LENGTH, type CartView, type Menu } from "@thela/core";
 import {
-  MAX_ORDER_TEXT_LENGTH,
-  formatMoney,
-  type CartView,
-  type Menu,
-  type MenuItem,
-  type MenuOption,
-  type OptionGroup,
-} from "@thela/core";
-import { readApiError, type SessionJson, type TurnAudioJson, type TurnJson } from "@/lib/turn-json";
-import type { ProviderStatus } from "@/server/runtime";
+  readApiError,
+  type MenuImportJson,
+  type SessionJson,
+  type TurnAudioJson,
+  type TurnJson,
+} from "@/lib/turn-json";
+import type { MenuSummary, ProviderStatus } from "@/lib/types";
+import { ThelaMark } from "./brand";
+import {
+  BookOpenIcon,
+  GithubIcon,
+  PencilIcon,
+  SoundBarsIcon,
+  SparklesIcon,
+} from "./icons";
+import { ImportMenuDialog } from "./import-menu-dialog";
+import { MenuDrawer } from "./menu-drawer";
+import { OrderPreview, type PlacedOrder } from "./order-preview";
 
-type Phase = "starting" | "ready" | "listening" | "hearing" | "transcribing" | "thinking" | "error";
+type Phase = "starting" | "ready" | "listening" | "hearing" | "transcribing" | "confirming" | "error";
+type TurnSource = "voice" | "compose" | "confirm" | "cancel";
 
-type Message = {
-  id: number;
-  from: "guest" | "kiosk";
-  text: string;
-  meta?: string;
+type Prompt = {
+  kind: "clarified" | "info";
+  message: string;
+  heard?: string;
 };
-
-type PlacedOrder = { externalId: string; totalMinor: number; currency: string };
 
 type VadState = {
   /** Time of the first loud frame in the current clip. */
@@ -53,8 +70,10 @@ const EMPTY_VAD: VadState = {
   lastTickAt: 0,
 };
 
-/** Wait this long after the last keystroke before the order pad applies on its own. */
-const AUTO_COMPOSE_DELAY_MS = 1100;
+/** Coalesce keystrokes inside a word. A completed word (space, comma, or stop) applies at once. */
+const LIVE_COMPOSE_KEY_MS = 200;
+/** Wait this long after typing stops before an inline clarification appears for a compose turn. */
+const CLARIFY_SETTLE_MS = 650;
 /** Root-mean-square audio level that counts as speech. */
 const VOICE_SPEECH_RMS = 0.02;
 /** Loud time needed before a clip counts as speech and not a noise spike. */
@@ -66,45 +85,22 @@ const VOICE_MAX_UTTERANCE_MS = 28000;
 /** A clip with no confirmed speech is discarded after this time. */
 const VOICE_NOISE_DISCARD_MS = 700;
 
-const SAMPLE_PHRASES: Record<string, string[]> = {
-  "sadak-chaap": [
-    "full afghani chaap",
-    "Make it two",
-    "Add a chaap tikka roll with roomali",
-    "I'll take a sweet lassi",
-    "Remove the sweet lassi",
-  ],
-  "mocha-house": [
-    "I'd like a large oat milk latte",
-    "Add an extra shot",
-    "Make it two",
-    "I'll take a brownie",
-    "Remove the brownie",
-    "Another latte",
-  ],
+const STARTER_PHRASES: Record<string, string[]> = {
+  "sadak-chaap": ["2 full afghani chaap with sweet lassi", "full afghani chaap", "sweet lassi"],
+  "mocha-house": ["I'd like a large oat milk latte", "brownie", "another latte"],
 };
 
-const SAMPLE_PLACEHOLDERS: Record<string, string> = {
-  "sadak-chaap": "Write your order, like: 2 full afghani chaap with sweet lassi",
-  "mocha-house": "Write your order, like: 2 large oat milk lattes and a brownie",
+const FOLLOW_UP_PHRASES: Record<string, string[]> = {
+  "sadak-chaap": ["Make it two", "Add a chaap tikka roll with roomali", "Remove the sweet lassi"],
+  "mocha-house": ["Make it two", "Add an extra shot", "Remove the brownie"],
 };
 
-const STATUS_LABEL: Record<TurnJson["status"], string> = {
-  applied: "Order updated",
-  clarified: "Needs clarification",
-  confirmed: "Order placed",
-  cancelled: "Order cleared",
-  other: "General reply",
+const PLACEHOLDERS: Record<string, string> = {
+  "sadak-chaap": "2 full afghani chaap with sweet lassi, and a chaap tikka roll with roomali",
+  "mocha-house": "2 large oat milk lattes and a brownie",
 };
 
-const CARD =
-  "rounded-3xl border border-stone-200/90 bg-white/90 shadow-xl shadow-stone-900/5 dark:border-stone-800 dark:bg-stone-900/80 dark:shadow-none";
-const CONFIRM_BUTTON =
-  "inline-flex items-center justify-center gap-2 rounded-full bg-amber-900 px-6 py-3.5 text-base font-semibold text-amber-50 hover:bg-amber-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600 disabled:cursor-not-allowed disabled:opacity-40 motion-safe:transition-colors dark:bg-amber-300 dark:text-stone-950 dark:hover:bg-amber-200 dark:focus-visible:outline-amber-300";
-const SECONDARY_BUTTON =
-  "inline-flex items-center justify-center gap-2 rounded-full border border-stone-300 bg-white px-5 py-3 text-sm font-semibold text-stone-800 hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600 disabled:cursor-not-allowed disabled:opacity-40 motion-safe:transition-colors dark:border-stone-700 dark:bg-stone-900 dark:text-stone-100 dark:hover:bg-stone-800 dark:focus-visible:outline-amber-300";
-const CHIP_BUTTON =
-  "rounded-full border border-stone-300 bg-white px-3 py-1.5 text-xs font-medium text-stone-700 hover:border-amber-700 hover:text-amber-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600 disabled:cursor-not-allowed disabled:opacity-40 motion-safe:transition-colors dark:border-stone-700 dark:bg-stone-900 dark:text-stone-200 dark:hover:border-amber-300 dark:hover:text-amber-200 dark:focus-visible:outline-amber-300";
+const REPO_URL = "https://github.com/pratham-darooka/thela";
 
 function stopStream(stream: MediaStream | null): void {
   stream?.getTracks().forEach((track) => track.stop());
@@ -130,114 +126,48 @@ function playAudio(audio: TurnAudioJson, onDone: () => void): void {
   }
 }
 
-function MicIcon() {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="9" y="3" width="6" height="11" rx="3" />
-      <path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8" />
-    </svg>
-  );
-}
-
-function StopIcon() {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor">
-      <rect x="6" y="6" width="12" height="12" rx="2" />
-    </svg>
-  );
-}
-
-function phaseText(phase: Phase): string {
-  switch (phase) {
-    case "starting":
-      return "Starting";
-    case "ready":
-      return "Ready";
-    case "listening":
-      return "Listening…";
-    case "hearing":
-      return "Hearing you…";
-    case "transcribing":
-    case "thinking":
-      return "Updating order…";
-    case "error":
-      return "Offline";
-  }
-}
-
-function voiceHint(voiceOn: boolean, phase: Phase): string {
-  if (!voiceOn) return "Hands-free. Tap start, speak, then pause. The kiosk writes it into your order pad.";
-  if (phase === "hearing") return "Hearing you. Pause when you finish and the kiosk writes it into your order pad.";
-  if (phase === "listening") return "Listening. Speak, then pause. The kiosk writes it into your order pad.";
-  return "Voice is on. Listening resumes after this update.";
-}
-
-function formatOptionChoice(option: MenuOption, currency: string): string {
-  if (option.priceDeltaMinor === 0) return option.name;
-  const sign = option.priceDeltaMinor > 0 ? "+" : "−";
-  return `${option.name} ${sign}${formatMoney(Math.abs(option.priceDeltaMinor), currency)}`;
-}
-
-function MenuCategory({
-  name,
-  count,
-  defaultOpen,
-  children,
+export function Kiosk({
+  initialMenu,
+  initialMenus,
+  providers,
 }: {
-  name: string;
-  count: number;
-  defaultOpen: boolean;
-  children: ReactNode;
+  initialMenu: Menu;
+  initialMenus: MenuSummary[];
+  providers: ProviderStatus;
 }) {
-  const [open, setOpen] = useState(defaultOpen);
-  return (
-    <details
-      open={open}
-      onToggle={(event) => setOpen(event.currentTarget.open)}
-      className="group rounded-2xl border border-stone-200 bg-stone-50/60 dark:border-stone-800 dark:bg-stone-950/40"
-    >
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-2xl px-3 py-2.5 text-sm font-semibold text-stone-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600 dark:text-stone-100 dark:focus-visible:outline-amber-300 [&::-webkit-details-marker]:hidden">
-        <span>{name}</span>
-        <span className="flex items-center gap-1.5 text-xs font-medium text-stone-500 tabular-nums dark:text-stone-400">
-          {count} {count === 1 ? "item" : "items"}
-          <span
-            aria-hidden="true"
-            className="inline-block motion-safe:transition-transform group-open:rotate-180"
-          >
-            ▾
-          </span>
-        </span>
-      </summary>
-      <div className="border-t border-stone-200 px-3 py-1.5 dark:border-stone-800">{children}</div>
-    </details>
-  );
-}
-
-export function Kiosk({ menu, providers }: { menu: Menu; providers: ProviderStatus }) {
+  const [menu, setMenu] = useState<Menu>(initialMenu);
+  const [menus, setMenus] = useState<MenuSummary[]>(initialMenus);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [phase, setPhase] = useState<Phase>("starting");
+  const [applying, setApplying] = useState(false);
+  const [composeUnresolved, setComposeUnresolved] = useState(false);
+  const [lastComposed, setLastComposed] = useState("");
   const [voiceOn, setVoiceOn] = useState(false);
-  const [cart, setCart] = useState<CartView>({ lines: [], itemCount: 0, subtotalMinor: 0, currency: menu.currency });
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      id: 0,
-      from: "kiosk",
-      text: `Hi! Welcome to ${menu.name}. Tell me what you would like to order. I will write it in your order pad and keep the order updated as you go.`,
-    },
-  ]);
+  const [cart, setCart] = useState<CartView>({ lines: [], itemCount: 0, subtotalMinor: 0, currency: initialMenu.currency });
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [lastTurn, setLastTurn] = useState<TurnJson | null>(null);
+  const [prompt, setPrompt] = useState<Prompt | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [announcement, setAnnouncement] = useState("");
   const [placedOrder, setPlacedOrder] = useState<PlacedOrder | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
 
   const busyRef = useRef(false);
   /** Trimmed order pad text of the last compose request. "" means the pad is empty and in sync. */
-  const lastComposedRef = useRef<string | null>("");
+  const lastComposedRef = useRef<string>("");
+  /** Live compose pipeline. The newest pad text always wins, and only one request runs at a time. */
+  const composeBusyRef = useRef(false);
+  const pendingComposeRef = useRef<string | null>(null);
+  const pendingComposeExplicitRef = useRef(false);
+  const liveTimerRef = useRef<number | null>(null);
+  const clarifyTimerRef = useRef<number | null>(null);
+  const pumpComposeRef = useRef<() => Promise<void>>(async () => undefined);
+  const queueComposeRef = useRef<(raw: string, explicit?: boolean) => void>(() => undefined);
   const textRef = useRef("");
   const voiceOnRef = useRef(false);
   const audioPlayingRef = useRef(false);
-  const nextIdRef = useRef(1);
-  const logRef = useRef<HTMLDivElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
@@ -254,6 +184,26 @@ export function Kiosk({ menu, providers }: { menu: Menu; providers: ProviderStat
 
   const resetVad = useCallback(() => {
     vadRef.current = { ...EMPTY_VAD, noiseFloor: vadRef.current.noiseFloor };
+  }, []);
+
+  const clearLiveTimer = useCallback(() => {
+    if (liveTimerRef.current !== null) {
+      window.clearTimeout(liveTimerRef.current);
+      liveTimerRef.current = null;
+    }
+  }, []);
+
+  const clearClarifyTimer = useCallback(() => {
+    if (clarifyTimerRef.current !== null) {
+      window.clearTimeout(clarifyTimerRef.current);
+      clarifyTimerRef.current = null;
+    }
+  }, []);
+
+  /** Record the pad text that the server has applied (or is applying) and keep render state in step. */
+  const setComposed = useCallback((value: string) => {
+    lastComposedRef.current = value;
+    setLastComposed(value);
   }, []);
 
   /** Stop and throw away the current clip, for example when the guest confirms mid-sentence. */
@@ -276,35 +226,59 @@ export function Kiosk({ menu, providers }: { menu: Menu; providers: ProviderStat
   }, [resetVad]);
 
   const resetComposer = useCallback(() => {
-    lastComposedRef.current = "";
+    setComposed("");
     textRef.current = "";
     setText("");
-  }, []);
+  }, [setComposed]);
 
-  /** Play reply audio from a turn and update the shared state. Returns the turn on success. */
-  const consumeTurn = useCallback((response: Response, data: unknown, guestFallback: string): TurnJson | null => {
-    if (!response.ok) {
-      setError(readApiError(data));
-      return null;
-    }
-    const turn = data as TurnJson;
-    setError(null);
-    setCart(turn.cart);
-    setLastTurn(turn);
-    setPlacedOrder(turn.status === "confirmed" && turn.order ? turn.order : null);
-    setMessages((current) => {
-      const guest: Message = { id: nextIdRef.current++, from: "guest", text: turn.transcript.trim() || guestFallback };
-      const kiosk: Message = { id: nextIdRef.current++, from: "kiosk", text: turn.replyText, meta: STATUS_LABEL[turn.status] };
-      return [...current, guest, kiosk].slice(-14);
-    });
-    if (turn.replyAudio) {
-      audioPlayingRef.current = true;
-      playAudio(turn.replyAudio, () => {
-        audioPlayingRef.current = false;
-      });
-    }
-    return turn;
-  }, []);
+  /**
+   * Update the shared state from a turn and put clarifications right under the order pad.
+   * A compose clarification while the guest is still typing waits for a quiet beat, so partial
+   * words never flash errors. An explicit action (Enter, a chip, voice, confirm) shows it at once.
+   */
+  const applyTurn = useCallback(
+    (turn: TurnJson, source: TurnSource, options?: { explicit?: boolean }) => {
+      setError(null);
+      setCart(turn.cart);
+      const explicit = options?.explicit ?? true;
+      if (turn.status === "confirmed" && turn.order) setPlacedOrder(turn.order);
+      else if (turn.status === "applied" || turn.status === "cancelled") setPlacedOrder(null);
+
+      if (turn.status === "clarified" || turn.status === "other") {
+        const heard = source === "voice" ? turn.transcript.trim() : "";
+        const kind = turn.status === "clarified" ? ("clarified" as const) : ("info" as const);
+        clearClarifyTimer();
+        if (source === "compose" && turn.status === "clarified" && !explicit) {
+          const clarifiedText = turn.transcript.trim();
+          clarifyTimerRef.current = window.setTimeout(() => {
+            clarifyTimerRef.current = null;
+            if (textRef.current.trim() !== clarifiedText) return;
+            setPrompt({ kind, message: turn.replyText });
+            setNotice(null);
+            setAnnouncement(turn.replyText);
+          }, CLARIFY_SETTLE_MS);
+        } else {
+          setPrompt({ kind, message: turn.replyText, ...(heard !== "" ? { heard } : {}) });
+          setNotice(null);
+          setAnnouncement(turn.replyText);
+        }
+      } else {
+        clearClarifyTimer();
+        setPrompt(null);
+        setAnnouncement(turn.replyText);
+        if (turn.status === "cancelled") setNotice("Order cleared. What would you like to order?");
+        else setNotice(null);
+      }
+
+      if (turn.replyAudio) {
+        audioPlayingRef.current = true;
+        playAudio(turn.replyAudio, () => {
+          audioPlayingRef.current = false;
+        });
+      }
+    },
+    [clearClarifyTimer],
+  );
 
   /**
    * The waiter keeps the order pad in step with voice turns.
@@ -323,34 +297,12 @@ export function Kiosk({ menu, providers }: { menu: Menu; providers: ProviderStat
       const next = base.length === 0 ? phrase : `${base}, ${phrase}`;
       if (next.length > MAX_ORDER_TEXT_LENGTH) return;
       // The voice turn already updated the draft, so mark the new pad text as composed.
-      lastComposedRef.current = next.trim();
+      setComposed(next.trim());
       textRef.current = next;
       setText(next);
     },
-    [resetComposer],
+    [resetComposer, setComposed],
   );
-
-  /** One applied compose turn changes the whole draft, so the chat shows only the kiosk reply. */
-  const consumeComposeTurn = useCallback((response: Response, data: unknown) => {
-    if (!response.ok) {
-      setError(readApiError(data));
-      return;
-    }
-    const turn = data as TurnJson;
-    setError(null);
-    setCart(turn.cart);
-    setLastTurn(turn);
-    if (turn.status === "applied" || turn.status === "cancelled") setPlacedOrder(null);
-    setMessages((current) =>
-      [...current, { id: nextIdRef.current++, from: "kiosk" as const, text: turn.replyText, meta: STATUS_LABEL[turn.status] }].slice(-14),
-    );
-    if (turn.replyAudio) {
-      audioPlayingRef.current = true;
-      playAudio(turn.replyAudio, () => {
-        audioPlayingRef.current = false;
-      });
-    }
-  }, []);
 
   const sendAudio = useCallback(
     async (blob: Blob, fileName: string) => {
@@ -367,56 +319,109 @@ export function Kiosk({ menu, providers }: { menu: Menu; providers: ProviderStat
         form.append("audio", blob, fileName);
         const response = await fetch("/api/turn", { method: "POST", body: form });
         const data: unknown = await response.json().catch(() => null);
-        const turn = consumeTurn(response, data, "Voice message");
-        if (turn) handleVoiceTurn(turn);
+        if (!response.ok) {
+          setError(readApiError(data));
+          return;
+        }
+        const turn = data as TurnJson;
+        applyTurn(turn, "voice");
+        handleVoiceTurn(turn);
       } catch {
         setError("Network error. Check your connection and try again.");
       } finally {
         busyRef.current = false;
         settlePhase();
+        queueComposeRef.current(textRef.current, false);
       }
     },
-    [consumeTurn, handleVoiceTurn, sessionId, settlePhase],
+    [applyTurn, handleVoiceTurn, sessionId, settlePhase],
   );
 
   /**
    * Send the whole order pad text to /api/compose. The server replaces the draft with the order
    * that the text describes, and the field keeps its text so the guest can keep editing.
+   * Live typing keeps only the newest pad text queued while one request is in flight.
    */
-  const composeOrder = useCallback(
-    async (raw: string) => {
-      if (!sessionId || busyRef.current) return;
-      const trimmed = raw.trim();
-      if (trimmed === lastComposedRef.current) return;
-      lastComposedRef.current = trimmed;
-      busyRef.current = true;
-      cancelActiveCapture();
-      setError(null);
-      setPhase("thinking");
-      try {
-        const response = await fetch("/api/compose", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ sessionId, text: trimmed }),
-        });
-        const data: unknown = await response.json().catch(() => null);
-        consumeComposeTurn(response, data);
-      } catch {
-        setError("Network error. Check your connection and try again.");
-      } finally {
-        busyRef.current = false;
+  const pumpCompose = useCallback(async () => {
+    if (composeBusyRef.current || busyRef.current) return;
+    const pending = pendingComposeRef.current;
+    if (pending === null) return;
+    pendingComposeRef.current = null;
+    const explicit = pendingComposeExplicitRef.current;
+    pendingComposeExplicitRef.current = false;
+    if (pending === lastComposedRef.current) return;
+
+    const previousComposed = lastComposedRef.current;
+    setComposed(pending);
+    composeBusyRef.current = true;
+    busyRef.current = true;
+    cancelActiveCapture();
+    clearClarifyTimer();
+    setError(null);
+    setApplying(true);
+    try {
+      const response = await fetch("/api/compose", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessionId, text: pending }),
+      });
+      const data: unknown = await response.json().catch(() => null);
+      if (!response.ok) {
+        setComposed(previousComposed);
+        setComposeUnresolved(false);
+        setError(readApiError(data));
+        return;
+      }
+      const turn = data as TurnJson;
+      applyTurn(turn, "compose", { explicit });
+      setComposeUnresolved(turn.status === "clarified");
+    } catch {
+      setComposed(previousComposed);
+      setComposeUnresolved(false);
+      setError("Network error. Check your connection and try again.");
+    } finally {
+      composeBusyRef.current = false;
+      busyRef.current = false;
+      setApplying(false);
+      if (pendingComposeRef.current !== null) {
+        void pumpComposeRef.current();
+      } else {
         settlePhase();
       }
+    }
+  }, [applyTurn, cancelActiveCapture, clearClarifyTimer, sessionId, setComposed, settlePhase]);
+
+  useEffect(() => {
+    pumpComposeRef.current = pumpCompose;
+  }, [pumpCompose]);
+
+  /** Queue the newest pad text for compose. explicit turns show clarifications at once. */
+  const queueCompose = useCallback(
+    (raw: string, explicit = false) => {
+      if (!sessionId) return;
+      const trimmed = raw.trim();
+      if (trimmed === lastComposedRef.current && pendingComposeRef.current === null && !composeBusyRef.current) return;
+      if (explicit) pendingComposeExplicitRef.current = true;
+      pendingComposeRef.current = trimmed;
+      void pumpComposeRef.current();
     },
-    [cancelActiveCapture, consumeComposeTurn, sessionId, settlePhase],
+    [sessionId],
   );
+
+  useEffect(() => {
+    queueComposeRef.current = queueCompose;
+  }, [queueCompose]);
 
   const confirmOrder = useCallback(async () => {
     if (!sessionId || busyRef.current) return;
+    clearLiveTimer();
+    clearClarifyTimer();
+    pendingComposeRef.current = null;
+    pendingComposeExplicitRef.current = false;
     busyRef.current = true;
     cancelActiveCapture();
     setError(null);
-    setPhase("thinking");
+    setPhase("confirming");
     try {
       const response = await fetch("/api/confirm", {
         method: "POST",
@@ -424,22 +429,32 @@ export function Kiosk({ menu, providers }: { menu: Menu; providers: ProviderStat
         body: JSON.stringify({ sessionId }),
       });
       const data: unknown = await response.json().catch(() => null);
-      const turn = consumeTurn(response, data, "Confirm order");
-      if (turn?.status === "confirmed") resetComposer();
+      if (!response.ok) {
+        setError(readApiError(data));
+        return;
+      }
+      const turn = data as TurnJson;
+      applyTurn(turn, "confirm");
+      if (turn.status === "confirmed") resetComposer();
     } catch {
       setError("Network error. Check your connection and try again.");
     } finally {
       busyRef.current = false;
       settlePhase();
+      queueComposeRef.current(textRef.current, false);
     }
-  }, [cancelActiveCapture, consumeTurn, resetComposer, sessionId, settlePhase]);
+  }, [applyTurn, cancelActiveCapture, clearClarifyTimer, clearLiveTimer, resetComposer, sessionId, settlePhase]);
 
   const cancelOrder = useCallback(async () => {
     if (!sessionId || busyRef.current) return;
+    clearLiveTimer();
+    clearClarifyTimer();
+    pendingComposeRef.current = null;
+    pendingComposeExplicitRef.current = false;
     busyRef.current = true;
     cancelActiveCapture();
     setError(null);
-    setPhase("thinking");
+    setPhase("confirming");
     try {
       const response = await fetch("/api/cancel", {
         method: "POST",
@@ -447,15 +462,20 @@ export function Kiosk({ menu, providers }: { menu: Menu; providers: ProviderStat
         body: JSON.stringify({ sessionId }),
       });
       const data: unknown = await response.json().catch(() => null);
-      const turn = consumeTurn(response, data, "Start over");
-      if (turn) resetComposer();
+      if (!response.ok) {
+        setError(readApiError(data));
+        return;
+      }
+      applyTurn(data as TurnJson, "cancel");
+      resetComposer();
     } catch {
       setError("Network error. Check your connection and try again.");
     } finally {
       busyRef.current = false;
       settlePhase();
+      queueComposeRef.current(textRef.current, false);
     }
-  }, [cancelActiveCapture, consumeTurn, resetComposer, sessionId, settlePhase]);
+  }, [applyTurn, cancelActiveCapture, clearClarifyTimer, clearLiveTimer, resetComposer, sessionId, settlePhase]);
 
   const stopRecorderAndGetBlob = useCallback((): Promise<Blob | null> => {
     const recorder = recorderRef.current;
@@ -609,7 +629,7 @@ export function Kiosk({ menu, providers }: { menu: Menu; providers: ProviderStat
   }, [cancelActiveCapture, finishUtterance, startRecorder]);
 
   const startVoice = useCallback(async () => {
-    if (voiceOnRef.current || !sessionId) return;
+    if (voiceOnRef.current || !sessionId || !providers.speechInput) return;
     if (typeof MediaRecorder === "undefined" || !navigator.mediaDevices?.getUserMedia) {
       setError("Voice recording is not supported in this browser. Please type your order.");
       return;
@@ -650,7 +670,7 @@ export function Kiosk({ menu, providers }: { menu: Menu; providers: ProviderStat
       setVoiceOn(false);
       setError("Microphone access was blocked. Allow the microphone in your browser or type your order.");
     }
-  }, [sessionId]);
+  }, [providers.speechInput, sessionId]);
 
   const stopVoice = useCallback(() => {
     voiceOnRef.current = false;
@@ -669,24 +689,83 @@ export function Kiosk({ menu, providers }: { menu: Menu; providers: ProviderStat
     setPhase((current) => (current === "listening" || current === "hearing" ? "ready" : current));
   }, [cancelActiveCapture]);
 
+  /**
+   * Start a new session for a menu. Used for the first load, the menu switcher,
+   * and a freshly imported menu. Any open voice loop stops first.
+   */
+  const switchMenu = useCallback(
+    async (menuId: string, override?: { menu: Menu; menus: MenuSummary[]; persisted: boolean }): Promise<boolean> => {
+      if (busyRef.current) return false;
+      stopVoice();
+      cancelActiveCapture();
+      clearLiveTimer();
+      clearClarifyTimer();
+      pendingComposeRef.current = null;
+      pendingComposeExplicitRef.current = false;
+      setApplying(false);
+      setComposeUnresolved(false);
+      busyRef.current = true;
+      setPhase("starting");
+      setError(null);
+      setPrompt(null);
+      setNotice(null);
+      setPlacedOrder(null);
+      setAnnouncement("");
+      try {
+        const response = await fetch("/api/session", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ menuId }),
+        });
+        const data: unknown = await response.json().catch(() => null);
+        if (!response.ok) {
+          setError(readApiError(data));
+          busyRef.current = false;
+          setPhase("error");
+          return false;
+        }
+        const session = data as SessionJson;
+        const nextMenu = override?.menu ?? session.menu;
+        setSessionId(session.sessionId);
+        setCart(session.cart);
+        if (nextMenu && nextMenu.id === session.menuId) setMenu(nextMenu);
+        if (override?.menus) setMenus(override.menus);
+        resetComposer();
+        busyRef.current = false;
+        setPhase("ready");
+        if (override) {
+          setNotice(
+            override.persisted
+              ? `${override.menu.name} is ready. Type or say your order.`
+              : `${override.menu.name} is ready for this session.`,
+          );
+        }
+        return true;
+      } catch {
+        setError("Network error. Check your connection and try again.");
+        busyRef.current = false;
+        setPhase("error");
+        return false;
+      }
+    },
+    [cancelActiveCapture, clearClarifyTimer, clearLiveTimer, resetComposer, stopVoice],
+  );
+
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
         const response = await fetch("/api/session", { method: "POST" });
         const data: unknown = await response.json().catch(() => null);
+        if (cancelled) return;
         if (!response.ok) {
-          if (!cancelled) {
-            setError(readApiError(data));
-            setPhase("error");
-          }
+          setError(readApiError(data));
+          setPhase("error");
           return;
         }
-        if (cancelled) return;
         const session = data as SessionJson;
         setSessionId(session.sessionId);
         setCart(session.cart);
-        busyRef.current = false;
         setPhase("ready");
       } catch {
         if (!cancelled) {
@@ -701,11 +780,6 @@ export function Kiosk({ menu, providers }: { menu: Menu; providers: ProviderStat
   }, []);
 
   useEffect(() => {
-    const node = logRef.current;
-    if (node) node.scrollTop = node.scrollHeight;
-  }, [messages]);
-
-  useEffect(() => {
     textRef.current = text;
   }, [text]);
 
@@ -716,6 +790,8 @@ export function Kiosk({ menu, providers }: { menu: Menu; providers: ProviderStat
   useEffect(() => {
     return () => {
       voiceOnRef.current = false;
+      if (liveTimerRef.current !== null) window.clearTimeout(liveTimerRef.current);
+      if (clarifyTimerRef.current !== null) window.clearTimeout(clarifyTimerRef.current);
       if (rafRef.current !== null) window.cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
       const recorder = recorderRef.current;
@@ -740,478 +816,487 @@ export function Kiosk({ menu, providers }: { menu: Menu; providers: ProviderStat
     };
   }, []);
 
-  const locked =
-    phase === "starting" || phase === "thinking" || phase === "transcribing" || phase === "error";
+  const locked = phase === "starting" || phase === "transcribing" || phase === "confirming" || phase === "error";
 
-  // The order pad applies on its own after a short pause. Enter applies a pending change at once.
+  /**
+   * Live compose scheduler. A completed word (space or punctuation) applies at once.
+   * Keystrokes inside a word coalesce for a beat, so one word sends one request.
+   */
+  const scheduleLiveCompose = useCallback(
+    (value: string, immediate: boolean) => {
+      clearLiveTimer();
+      if (!sessionId) return;
+      const trimmed = value.trim();
+      if (trimmed === lastComposedRef.current && pendingComposeRef.current === null) return;
+      const timer = window.setTimeout(
+        () => {
+          liveTimerRef.current = null;
+          if (textRef.current.trim() !== trimmed) return;
+          queueComposeRef.current(value, false);
+        },
+        immediate ? 0 : LIVE_COMPOSE_KEY_MS,
+      );
+      liveTimerRef.current = timer;
+    },
+    [clearLiveTimer, sessionId],
+  );
+
+  // Grow the order pad with its text, up to a comfortable height, then scroll inside it.
   useEffect(() => {
-    if (!sessionId || locked) return;
-    const trimmed = text.trim();
-    if (trimmed === lastComposedRef.current) return;
-    const timer = window.setTimeout(() => {
-      void composeOrder(trimmed);
-    }, AUTO_COMPOSE_DELAY_MS);
-    return () => window.clearTimeout(timer);
-  }, [text, locked, sessionId, composeOrder]);
+    const node = textareaRef.current;
+    if (!node) return;
+    node.style.height = "auto";
+    const next = Math.min(Math.max(node.scrollHeight, 64), 180);
+    node.style.height = `${next}px`;
+  }, [text]);
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (locked || text.trim().length === 0) return;
-    void composeOrder(text);
+  function handleTextChange(value: string): void {
+    const previous = textRef.current;
+    textRef.current = value;
+    setText(value);
+    setPrompt(null);
+    setNotice(null);
+    clearClarifyTimer();
+    if (locked) return;
+    const grew = value.length > previous.length;
+    const completedWord = grew && /[\s,.;:!?]$/.test(value);
+    const removedBlock = value.length < previous.length && previous.length - value.length > 1;
+    const emptied = value.trim() === "";
+    scheduleLiveCompose(value, completedWord || removedBlock || emptied);
   }
 
-  /** Quick-add chips append their phrase to the same order pad and apply it at once. */
-  function appendSample(sample: string) {
+  function flushPadNow(): void {
     if (locked) return;
+    clearLiveTimer();
+    clearClarifyTimer();
+    queueComposeRef.current(textRef.current, true);
+  }
+
+  function handlePadKeyDown(event: KeyboardEvent<HTMLTextAreaElement>): void {
+    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    flushPadNow();
+  }
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>): void {
+    event.preventDefault();
+    flushPadNow();
+  }
+
+  /** Append a phrase to the end of the same order pad and apply it at once. */
+  function appendPhrase(phrase: string): void {
+    if (locked) return;
+    const clean = phrase.trim();
+    if (clean === "") return;
     const base = textRef.current.trim();
-    const next = base.length === 0 ? sample : `${base}, ${sample}`;
+    const next = base.length === 0 ? clean : `${base}, ${clean}`;
     if (next.length > MAX_ORDER_TEXT_LENGTH) return;
+    clearLiveTimer();
+    clearClarifyTimer();
     textRef.current = next;
     setText(next);
-    void composeOrder(next);
+    setPrompt(null);
+    setNotice(null);
+    queueComposeRef.current(next, true);
   }
 
-  const updating = phase === "transcribing" || phase === "thinking";
-  const canConfirm = !locked && cart.lines.length > 0;
-  const canClear = !locked && cart.lines.length > 0;
-  const speechFailed = lastTurn?.warnings.includes("text_to_speech_failed") ?? false;
-  const listeningActive = phase === "listening" || phase === "hearing";
+  /** Put a heard voice phrase into the pad so the guest can edit it by hand. */
+  function putHeardInPad(heard: string): void {
+    const phrase = heard.trim().replace(/[.!?]+$/g, "").trim();
+    if (phrase === "") return;
+    appendPhrase(phrase);
+    textareaRef.current?.focus();
+  }
 
-  const providerBadges: Array<{ label: string; on: boolean }> = [
-    { label: `Voice input: ${providers.speechInput ? "on" : "off"}`, on: providers.speechInput },
-    { label: `Spoken replies: ${providers.speechOutput ? "on" : "off"}`, on: providers.speechOutput },
-    { label: `Intent router: ${providers.decision === "jev" ? "Jev" : "local rules"}`, on: providers.decision === "jev" },
-    { label: `Order parser: ${providers.parser === "llm" ? "LLM" : "local parser"}`, on: providers.parser === "llm" },
+  function handleSelectMenu(value: string | null): void {
+    if (!value || value === menu.id || locked || applying) return;
+    void switchMenu(value);
+  }
+
+  async function handleImported(result: MenuImportJson): Promise<void> {
+    const ok = await switchMenu(result.menu.id, {
+      menu: result.menu,
+      menus: result.menus,
+      persisted: result.persisted,
+    });
+    setImportOpen(false);
+    if (ok) {
+      setMenuOpen(false);
+      window.setTimeout(() => textareaRef.current?.focus(), 140);
+    }
+  }
+
+  function handlePickItem(itemName: string): void {
+    if (locked) return;
+    appendPhrase(itemName);
+  }
+
+  const updating = applying || phase === "transcribing" || phase === "confirming";
+  const listeningActive = phase === "listening" || phase === "hearing";
+  const dirty = text.trim() !== lastComposed;
+  const canConfirm = !locked && !applying && !composeUnresolved && !prompt && cart.lines.length > 0 && !dirty;
+  const canClear = !locked && !applying && cart.lines.length > 0;
+  const showPreview = cart.lines.length > 0 || placedOrder !== null;
+
+  let statusText: string;
+  if (phase === "starting") statusText = "Starting the kiosk…";
+  else if (phase === "error") statusText = "The kiosk is offline.";
+  else if (updating) statusText = "Updating order…";
+  else if (phase === "hearing") statusText = "Hearing you — pause when you finish.";
+  else if (phase === "listening") statusText = "Listening — speak, then pause.";
+  else if (prompt) statusText = "Not applied. Edit the pad or pick from the menu.";
+  else if (notice) statusText = notice;
+  else if (dirty) statusText = "Applies as you type · Enter to apply now";
+  else if (cart.lines.length > 0) statusText = "Order in sync. Edit the pad to change it.";
+  else statusText = providers.speechInput ? "Type your order, or tap the mic." : "Type your order. It applies as you go.";
+
+  const starters = STARTER_PHRASES[menu.id] ?? menu.items.filter((item) => item.available).slice(0, 3).map((item) => item.name);
+  const followUps = FOLLOW_UP_PHRASES[menu.id] ?? (starters[0] ? ["Make it two", starters[0]] : ["Make it two"]);
+  const chips = cart.lines.length > 0 ? followUps.slice(0, 3) : starters.slice(0, 3);
+  const placeholder = PLACEHOLDERS[menu.id] ?? `Try "${menu.items[0]?.name ?? "a coffee"}" or describe your whole order`;
+
+  const selectorOptions = menus.map((item) => ({
+    value: item.id,
+    label: item.name,
+    description: `${item.itemCount} items · ${item.builtIn ? "sample menu" : "imported menu"}`,
+  }));
+
+  const providerItems: Array<{ label: string; on: boolean }> = [
+    { label: providers.speechInput ? "Voice on" : "Voice off", on: providers.speechInput },
+    { label: providers.speechOutput ? "Spoken replies" : "Text replies", on: providers.speechOutput },
+    { label: providers.decision === "jev" ? "Jev router" : "Local router", on: providers.decision === "jev" },
+    { label: providers.parser === "llm" ? "LLM parser" : "Local parser", on: providers.parser === "llm" },
   ];
 
-  const samples = SAMPLE_PHRASES[menu.id] ?? menu.items.slice(0, 4).map((item) => item.name);
-  const placeholder = SAMPLE_PLACEHOLDERS[menu.id] ?? `Type your order, like: ${menu.items[0]?.name ?? "a coffee"}`;
-  const groupById = new Map(menu.optionGroups.map((group) => [group.id, group]));
-  const categories: Array<{ name: string; items: MenuItem[] }> = [];
-  for (const item of menu.items) {
-    const existing = categories.find((category) => category.name === item.category);
-    if (existing) existing.items.push(item);
-    else categories.push({ name: item.category, items: [item] });
-  }
-  const allCategoriesOpen = menu.items.length <= 30;
-  const customisationsFor = (item: MenuItem): Array<{ group: OptionGroup; options: MenuOption[] }> =>
-    item.optionGroupIds
-      .map((groupId) => groupById.get(groupId))
-      .filter((group): group is OptionGroup => group !== undefined)
-      .map((group) => ({ group, options: group.options.filter((option) => option.available) }))
-      .filter((entry) => entry.options.length > 0);
-
   return (
-    <div className="min-h-dvh">
-      <header className="border-b border-stone-300/60 dark:border-stone-800">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-end justify-between gap-4 px-4 py-6 sm:px-6">
-          <div>
-            <p className="text-xs font-semibold tracking-[0.2em] text-amber-800 uppercase dark:text-amber-300">
-              Thela voice kiosk demo
-            </p>
-            <h1 className="mt-1 text-3xl font-semibold tracking-tight sm:text-4xl">{menu.name}</h1>
-          </div>
-          <ul aria-label="Active providers" className="flex flex-wrap gap-2">
-            {providerBadges.map((badge) => (
-              <li
-                key={badge.label}
-                className={`rounded-full border px-3 py-1 text-xs font-medium ${
-                  badge.on
-                    ? "border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200"
-                    : "border-stone-300 bg-stone-100 text-stone-600 dark:border-stone-700 dark:bg-stone-900 dark:text-stone-400"
-                }`}
-              >
-                {badge.label}
-              </li>
-            ))}
-          </ul>
-        </div>
-      </header>
+    <AppShell height="auto" contentPadding={0}>
+      <div className="relative flex min-h-dvh flex-col overflow-x-clip">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-[560px] bg-[radial-gradient(ellipse_55%_60%_at_50%_0%,var(--color-accent-muted),transparent_72%)]"
+        />
 
-      <main className="mx-auto grid max-w-6xl gap-5 px-4 py-6 sm:px-6 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:items-start lg:py-8">
-        <div className="flex min-w-0 flex-col gap-5">
-          <section aria-labelledby="order-heading" className={`${CARD} p-5 sm:p-6`}>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 id="order-heading" className="text-lg font-semibold">
-                Your order
-              </h2>
-              <div className="flex items-center gap-2">
-                {updating ? (
-                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-800 dark:text-amber-300">
+        <header className="relative z-20 border-b border-[var(--color-border)]/70 bg-[var(--color-background-body)]/80 backdrop-blur-md">
+          <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-4 sm:gap-4 sm:px-6">
+            <Link
+              href="/"
+              aria-label="Thela home"
+              className="flex shrink-0 items-center gap-2.5 rounded-full py-1 pe-2 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--color-accent)]"
+            >
+              <ThelaMark size={34} />
+              <span className="font-heading text-lg font-bold tracking-tight text-[var(--color-text-primary)]">
+                Thela
+              </span>
+            </Link>
+
+            <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+              <div className="min-w-0 w-[142px] sm:w-[220px]">
+                <Selector
+                  label="Restaurant menu"
+                  isLabelHidden
+                  options={selectorOptions}
+                  value={menu.id}
+                  onChange={handleSelectMenu}
+                  size="sm"
+                  variant="secondary"
+                  isDisabled={locked || applying}
+                />
+              </div>
+              <div className="hidden items-center gap-2 sm:flex">
+                <Button
+                  label="Browse menu"
+                  variant="secondary"
+                  size="sm"
+                  icon={<Icon icon={BookOpenIcon} />}
+                  onClick={() => setMenuOpen(true)}
+                  isDisabled={phase === "starting" || phase === "error"}
+                />
+                <Button
+                  label="Import menu"
+                  variant="primary"
+                  size="sm"
+                  icon={<Icon icon={SparklesIcon} />}
+                  onClick={() => setImportOpen(true)}
+                  isDisabled={locked}
+                />
+              </div>
+              <div className="flex items-center gap-1 sm:hidden">
+                <IconButton
+                  label="Browse menu"
+                  icon={<Icon icon={BookOpenIcon} />}
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setMenuOpen(true)}
+                  isDisabled={phase === "starting" || phase === "error"}
+                />
+                <IconButton
+                  label="Import menu"
+                  icon={<Icon icon={SparklesIcon} />}
+                  variant="primary"
+                  size="sm"
+                  onClick={() => setImportOpen(true)}
+                  isDisabled={locked}
+                />
+              </div>
+            </div>
+          </div>
+        </header>
+
+        <main className="relative z-10 mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 pb-12 sm:px-6">
+          <section
+            aria-label="Order pad and suggestions"
+            className="mx-auto flex w-full max-w-2xl flex-col items-center pt-10 text-center sm:pt-16"
+          >
+            <div className="thela-fade thela-delay-1 inline-flex items-center gap-2 rounded-full border border-[var(--color-border)] bg-[var(--color-background-surface)]/80 px-3 py-1 text-xs font-medium text-[var(--color-text-secondary)] shadow-[var(--shadow-low)] backdrop-blur">
+              <SoundBarsIcon className="h-3.5 w-3.5 text-[var(--color-icon-accent)]" />
+              Voice ordering at {menu.name}
+            </div>
+
+            <Heading
+              level={1}
+              type="display-2"
+              className="thela-rise thela-delay-1 mt-5 text-balance tracking-[-0.03em]"
+            >
+              What can I get you?
+            </Heading>
+            <Text
+              as="p"
+              type="large"
+              color="secondary"
+              className="thela-rise thela-delay-2 mt-2 max-w-xl text-balance"
+            >
+              Type your whole order or tap the mic. The order and the bill update as you type.
+            </Text>
+
+            <div className="thela-rise thela-delay-2 relative mt-8 w-full">
+              <form onSubmit={handleSubmit} className="relative" aria-label="Order pad">
+                <TextArea
+                  ref={textareaRef}
+                  id="order-text"
+                  label="Order pad"
+                  isLabelHidden
+                  value={text}
+                  onChange={handleTextChange}
+                  onKeyDown={handlePadKeyDown}
+                  placeholder={placeholder}
+                  rows={1}
+                  size="lg"
+                  isDisabled={phase === "starting" || phase === "error" || phase === "confirming"}
+                  hasSpellCheck
+                  autoCapitalize="sentences"
+                  htmlMaxLength={MAX_ORDER_TEXT_LENGTH}
+                  aria-describedby="order-pad-status"
+                  containerClassName="w-full"
+                  controlClassName="[&_textarea]:!min-h-[64px] [&_textarea]:!resize-none [&_textarea]:!pr-16 [&_textarea]:!text-base [&_textarea]:!leading-relaxed [&_textarea::placeholder]:!text-[var(--color-text-secondary)] [&_textarea::placeholder]:!opacity-60 !rounded-[1.75rem] !border-[var(--color-border-emphasized)] !bg-[var(--color-background-surface)] !shadow-[var(--shadow-high)] focus-within:!border-[var(--color-accent)] focus-within:!ring-4 focus-within:!ring-[var(--color-accent-muted)]"
+                />
+                <div className="absolute right-3 bottom-3">
+                  {voiceOn ? (
                     <span
                       aria-hidden="true"
-                      className="h-2 w-2 rounded-full bg-amber-600 motion-safe:animate-pulse dark:bg-amber-300"
+                      className="thela-ping absolute inset-0 rounded-full bg-[var(--color-accent)]"
                     />
-                    Updating order…
-                  </span>
-                ) : null}
-                <span className="rounded-full bg-stone-100 px-3 py-1 text-xs font-medium text-stone-600 tabular-nums dark:bg-stone-800 dark:text-stone-300">
-                  {cart.itemCount} {cart.itemCount === 1 ? "item" : "items"}
-                </span>
-              </div>
-            </div>
-
-            {placedOrder ? (
-              <div
-                role="status"
-                className="mt-4 rounded-2xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200"
-              >
-                <p className="font-semibold">Order placed</p>
-                <p className="mt-0.5">
-                  Number <span className="font-mono">{placedOrder.externalId}</span> · Total{" "}
-                  <span className="font-semibold">{formatMoney(placedOrder.totalMinor, placedOrder.currency)}</span>
-                </p>
-              </div>
-            ) : null}
-
-            {cart.lines.length === 0 ? (
-              <p className="mt-4 rounded-2xl border border-dashed border-stone-300 px-4 py-5 text-center text-sm text-stone-500 dark:border-stone-700 dark:text-stone-400">
-                Your order is empty. Speak or type to add something.
-              </p>
-            ) : (
-              <ul
-                aria-label="Order lines"
-                tabIndex={0}
-                className="mt-3 max-h-72 divide-y divide-stone-200 overflow-y-auto pr-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600 dark:divide-stone-800 dark:focus-visible:outline-amber-300"
-              >
-                {cart.lines.map((line) => (
-                  <li key={line.id} className="flex items-start justify-between gap-3 py-3">
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold">
-                        <span className="mr-1.5 inline-flex min-w-6 justify-center rounded-full bg-amber-900/10 px-1.5 py-0.5 text-xs font-semibold text-amber-900 tabular-nums dark:bg-amber-300/15 dark:text-amber-200">
-                          {line.quantity}×
-                        </span>
-                        {line.name}
-                      </p>
-                      <p className="mt-1 text-xs text-stone-500 dark:text-stone-400">
-                        {line.options.length > 0 ? line.options.map((option) => option.name).join(" · ") : "No options"}
-                      </p>
-                      {line.quantity > 1 ? (
-                        <p className="mt-0.5 text-[11px] text-stone-500 dark:text-stone-400">
-                          {formatMoney(line.unitPriceMinor, cart.currency)} each
-                        </p>
-                      ) : null}
-                    </div>
-                    <p className="shrink-0 text-sm font-semibold tabular-nums">
-                      {formatMoney(line.lineTotalMinor, cart.currency)}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            )}
-
-            <div className="mt-3 flex items-baseline justify-between border-t border-stone-200 pt-4 dark:border-stone-800">
-              <p className="text-sm font-medium text-stone-600 dark:text-stone-300">Subtotal</p>
-              <p className="text-2xl font-semibold tracking-tight tabular-nums">
-                {formatMoney(cart.subtotalMinor, cart.currency)}
-              </p>
-            </div>
-
-            <div className="mt-4 flex flex-col gap-2 sm:flex-row">
-              <button type="button" onClick={() => void confirmOrder()} disabled={!canConfirm} className={`${CONFIRM_BUTTON} flex-1`}>
-                Confirm order
-              </button>
-              <button type="button" onClick={() => void cancelOrder()} disabled={!canClear} className={SECONDARY_BUTTON}>
-                Start over
-              </button>
-            </div>
-            <p className="mt-3 text-xs text-stone-500 dark:text-stone-400">
-              Orders go to an in-memory POS stub in this demo. No payment is taken.
-            </p>
-          </section>
-
-          <section aria-labelledby="talk-heading" className={`${CARD} flex flex-col p-5 sm:p-6`}>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 id="talk-heading" className="text-lg font-semibold">
-                Talk to the kiosk
-              </h2>
-              <span
-                role="status"
-                className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-medium ${
-                  listeningActive
-                    ? "bg-red-50 text-red-800 dark:bg-red-950/60 dark:text-red-200"
-                    : "bg-stone-100 text-stone-600 dark:bg-stone-800 dark:text-stone-300"
-                }`}
-              >
-                {listeningActive ? (
-                  <span
-                    aria-hidden="true"
-                    className="mr-1.5 inline-block h-2 w-2 rounded-full bg-red-600 motion-safe:animate-pulse dark:bg-red-400"
+                  ) : null}
+                  <IconButton
+                    label={voiceOn ? "Pause listening" : "Start voice ordering"}
+                    icon={<Icon icon={voiceOn ? "stop" : "microphone"} />}
+                    variant={providers.speechInput ? "primary" : "secondary"}
+                    size="md"
+                    isDisabled={!providers.speechInput || locked}
+                    tooltip={
+                      !providers.speechInput
+                        ? "Voice input needs SARVAM_API_KEY"
+                        : voiceOn
+                          ? "Pause listening"
+                          : "Start voice ordering"
+                    }
+                    onClick={() => {
+                      if (voiceOn) stopVoice();
+                      else void startVoice();
+                    }}
+                    className="relative !h-10 !w-10 !rounded-full"
                   />
-                ) : null}
-                {phaseText(phase)}
-              </span>
+                </div>
+              </form>
             </div>
-
-            {providers.speechInput ? (
-              <div className="mt-4 flex flex-wrap items-center gap-3 rounded-2xl border border-stone-200 bg-stone-50/70 px-3 py-3 dark:border-stone-800 dark:bg-stone-950/40">
-                {voiceOn ? (
-                  <button
-                    key="pause-listening"
-                    type="button"
-                    onClick={stopVoice}
-                    className="inline-flex items-center justify-center gap-2 rounded-full bg-red-700 px-5 py-3 text-sm font-semibold text-white hover:bg-red-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700 motion-safe:transition-colors dark:bg-red-400 dark:text-stone-950 dark:hover:bg-red-300 dark:focus-visible:outline-red-300"
-                  >
-                    <StopIcon />
-                    Pause listening
-                  </button>
-                ) : (
-                  <button
-                    key="start-voice"
-                    type="button"
-                    onClick={() => void startVoice()}
-                    disabled={phase === "starting" || phase === "error" || !sessionId}
-                    className={SECONDARY_BUTTON}
-                  >
-                    <MicIcon />
-                    Start voice ordering
-                  </button>
-                )}
-                <p className="min-w-0 flex-1 text-xs leading-relaxed text-stone-500 dark:text-stone-400">
-                  {voiceHint(voiceOn, phase)}
-                </p>
-              </div>
-            ) : null}
 
             <div
-              ref={logRef}
-              role="log"
-              aria-live="polite"
-              aria-label="Conversation"
-              tabIndex={0}
-              className="mt-4 flex max-h-[22rem] min-h-[13rem] flex-col gap-3 overflow-y-auto rounded-2xl bg-stone-100/70 p-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600 dark:bg-stone-950/60 dark:focus-visible:outline-amber-300"
+              id="order-pad-status"
+              className="mt-3 flex min-h-6 w-full items-center justify-center gap-2 px-2"
             >
-              <ol className="flex flex-col gap-3">
-                {messages.map((message) => (
-                  <li
-                    key={message.id}
-                    className={message.from === "guest" ? "ml-auto max-w-[85%] text-right" : "mr-auto max-w-[92%]"}
-                  >
-                    <span className="sr-only">{message.from === "guest" ? "Guest:" : "Kiosk:"}</span>
-                    <p
-                      className={
-                        message.from === "guest"
-                          ? "rounded-2xl rounded-br-sm bg-amber-900 px-4 py-2.5 text-sm text-amber-50 dark:bg-amber-300 dark:text-stone-950"
-                          : "rounded-2xl rounded-bl-sm border border-stone-200 bg-white px-4 py-2.5 text-sm text-stone-800 dark:border-stone-700 dark:bg-stone-800 dark:text-stone-100"
-                      }
-                    >
-                      {message.text}
-                    </p>
-                    {message.meta ? (
-                      <p className="mt-1 text-[11px] font-medium tracking-wide text-stone-500 uppercase dark:text-stone-400">
-                        {message.meta}
-                      </p>
-                    ) : null}
-                  </li>
-                ))}
-              </ol>
+              {listeningActive ? (
+                <span className="relative flex h-2 w-2" aria-hidden="true">
+                  <span className="thela-ping absolute inline-flex h-full w-full rounded-full bg-[var(--color-accent)]" />
+                  <span className="relative inline-flex h-2 w-2 rounded-full bg-[var(--color-accent)]" />
+                </span>
+              ) : null}
+              {updating ? <Spinner size="sm" aria-label="Updating order" /> : null}
+              {phase === "error" ? (
+                <Icon icon="error" color="error" size="sm" />
+              ) : statusText.startsWith("Order cleared") || notice ? (
+                <Icon icon="info" color="accent" size="sm" />
+              ) : null}
+              <Text
+                as="p"
+                size="sm"
+                color={updating || listeningActive ? "accent" : "secondary"}
+                className={error ? "sr-only" : undefined}
+              >
+                {statusText}
+              </Text>
+              {phase === "error" ? (
+                <Button
+                  label="Reload"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => window.location.reload()}
+                />
+              ) : null}
             </div>
 
-            {error ? (
+            {error && phase !== "error" ? (
               <div
                 role="alert"
-                className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900 dark:border-red-900 dark:bg-red-950/50 dark:text-red-200"
+                className="mt-2 flex w-full items-start gap-2.5 rounded-2xl border border-[var(--color-border-error)] bg-[var(--color-error-muted)] px-4 py-3 text-left"
               >
-                <span>{error}</span>
-                {phase === "error" && !sessionId ? (
-                  <button
-                    type="button"
-                    onClick={() => window.location.reload()}
-                    className="rounded-full border border-red-400 px-3 py-1 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 dark:border-red-700"
-                  >
-                    Reload
-                  </button>
-                ) : null}
+                <Icon icon="error" color="error" size="sm" />
+                <Text as="p" display="block" size="sm" className="flex-1 leading-relaxed text-[var(--color-text-error)]">
+                  {error}
+                </Text>
               </div>
             ) : null}
 
-            <div className="mt-4 flex items-baseline justify-between gap-2">
-              <label
-                htmlFor="order-text"
-                className="text-xs font-semibold tracking-wide text-stone-500 uppercase dark:text-stone-400"
+            {prompt ? (
+              <div
+                role="group"
+                aria-label="Kiosk message"
+                className="thela-rise mt-3 flex w-full flex-col gap-3 rounded-2xl border border-[var(--color-border-emphasized)] bg-[var(--color-background-surface)] p-4 text-left shadow-[var(--shadow-med)] sm:flex-row sm:items-start"
               >
-                Order pad
-              </label>
-              <span className="text-[11px] text-stone-500 dark:text-stone-400">Applies when you pause</span>
-            </div>
-            <form onSubmit={handleSubmit} className="mt-1.5">
-              <input
-                id="order-text"
-                name="order-text"
-                type="text"
-                value={text}
-                onChange={(event) => setText(event.target.value)}
-                readOnly={locked}
-                autoComplete="off"
-                maxLength={MAX_ORDER_TEXT_LENGTH}
-                placeholder={placeholder}
-                aria-busy={locked}
-                aria-describedby="order-pad-hint"
-                className="w-full min-w-0 rounded-2xl border border-stone-300 bg-white px-4 py-3 text-base text-stone-900 placeholder:text-stone-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600 read-only:opacity-60 dark:border-stone-700 dark:bg-stone-950 dark:text-stone-100 dark:placeholder:text-stone-400 dark:focus-visible:outline-amber-300"
-              />
-            </form>
-            <p id="order-pad-hint" className="mt-2 text-xs leading-relaxed text-stone-500 dark:text-stone-400">
-              Your whole order lives here: edit it to add, change, or remove items. The order above updates when you
-              pause typing, or at once with Enter.
-              {providers.speechInput ? " Voice adds what you say to this pad." : ""}
-            </p>
-            {!providers.speechInput ? (
-              <p className="mt-1 text-xs text-stone-500 dark:text-stone-400">
-                Voice input is off. Add <code className="font-mono text-stone-700 dark:text-stone-300">SARVAM_API_KEY</code>{" "}
-                to <code className="font-mono text-stone-700 dark:text-stone-300">apps/demo/.env.local</code> and restart to
-                turn on hands-free voice.
-              </p>
-            ) : null}
-
-            <div className="mt-4 border-t border-stone-200 pt-4 dark:border-stone-800">
-              <p id="samples-heading" className="text-xs font-semibold tracking-wide text-stone-500 uppercase dark:text-stone-400">
-                Quick add
-              </p>
-              <ul aria-labelledby="samples-heading" className="mt-2 flex flex-wrap gap-2">
-                {samples.map((sample) => (
-                  <li key={sample}>
-                    <button type="button" disabled={locked} onClick={() => appendSample(sample)} className={CHIP_BUTTON}>
-                      {sample}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            {lastTurn ? (
-              <div className="mt-4 border-t border-stone-200 pt-4 dark:border-stone-800">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-xs font-semibold tracking-wide text-stone-500 uppercase dark:text-stone-400">
-                    Last turn
-                  </p>
-                  {lastTurn.replyAudio ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (!lastTurn.replyAudio) return;
-                        audioPlayingRef.current = true;
-                        playAudio(lastTurn.replyAudio, () => {
-                          audioPlayingRef.current = false;
-                        });
-                      }}
-                      className="rounded-full border border-stone-300 px-3 py-1 text-xs font-medium text-stone-700 hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600 dark:border-stone-700 dark:text-stone-200 dark:hover:bg-stone-800 dark:focus-visible:outline-amber-300"
-                    >
-                      Play reply
-                    </button>
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--color-accent-muted)] text-[var(--color-icon-accent)]">
+                  <Icon icon="info" size="sm" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  {prompt.heard ? (
+                    <Text as="p" display="block" size="xsm" color="secondary" className="mb-1">
+                      Heard: “{prompt.heard}”
+                    </Text>
                   ) : null}
+                  <Text as="p" display="block" size="sm" weight="medium" className="leading-relaxed">
+                    {prompt.message}
+                  </Text>
+                  <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                    {prompt.heard ? (
+                      <Button
+                        label="Put in the order pad"
+                        variant="secondary"
+                        size="sm"
+                        icon={<Icon icon={PencilIcon} />}
+                        onClick={() => putHeardInPad(prompt.heard ?? "")}
+                      />
+                    ) : null}
+                    <Button
+                      label="Browse menu"
+                      variant="ghost"
+                      size="sm"
+                      icon={<Icon icon={BookOpenIcon} />}
+                      onClick={() => setMenuOpen(true)}
+                    />
+                  </div>
                 </div>
-                <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-xs text-stone-600 sm:grid-cols-3 dark:text-stone-400">
-                  <div className="flex justify-between gap-2 sm:block">
-                    <dt className="text-stone-500 dark:text-stone-500">Total</dt>
-                    <dd className="font-medium text-stone-800 tabular-nums dark:text-stone-200">
-                      {Math.round(lastTurn.timingsMs.total)} ms
-                    </dd>
-                  </div>
-                  <div className="flex justify-between gap-2 sm:block">
-                    <dt className="text-stone-500 dark:text-stone-500">Speech to text</dt>
-                    <dd className="font-medium text-stone-800 tabular-nums dark:text-stone-200">
-                      {Math.round(lastTurn.timingsMs.speechToText)} ms
-                    </dd>
-                  </div>
-                  <div className="flex justify-between gap-2 sm:block">
-                    <dt className="text-stone-500 dark:text-stone-500">Intent</dt>
-                    <dd className="font-medium text-stone-800 tabular-nums dark:text-stone-200">
-                      {Math.round(lastTurn.timingsMs.decision)} ms
-                    </dd>
-                  </div>
-                  <div className="flex justify-between gap-2 sm:block">
-                    <dt className="text-stone-500 dark:text-stone-500">Order parse</dt>
-                    <dd className="font-medium text-stone-800 tabular-nums dark:text-stone-200">
-                      {Math.round(lastTurn.timingsMs.parse)} ms
-                    </dd>
-                  </div>
-                  <div className="flex justify-between gap-2 sm:block">
-                    <dt className="text-stone-500 dark:text-stone-500">Spoken reply</dt>
-                    <dd className="font-medium text-stone-800 tabular-nums dark:text-stone-200">
-                      {Math.round(lastTurn.timingsMs.textToSpeech)} ms
-                    </dd>
-                  </div>
-                  <div className="flex justify-between gap-2 sm:block">
-                    <dt className="text-stone-500 dark:text-stone-500">Tokens in / out</dt>
-                    <dd className="font-medium text-stone-800 tabular-nums dark:text-stone-200">
-                      {lastTurn.usage.inputTokens} / {lastTurn.usage.outputTokens}
-                    </dd>
-                  </div>
-                </dl>
-                <p className="mt-2 text-[11px] text-stone-500 dark:text-stone-400">
-                  Intent: {lastTurn.intent}. Status: {lastTurn.status}.
-                  {speechFailed ? " Spoken reply was not available. The text reply is shown." : ""}
-                </p>
+                <IconButton
+                  label="Dismiss message"
+                  icon={<Icon icon="close" />}
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setPrompt(null)}
+                />
               </div>
             ) : null}
-          </section>
-        </div>
 
-        <section aria-labelledby="menu-heading" className={`${CARD} min-w-0 p-5 sm:p-6`}>
-          <div className="flex items-baseline justify-between gap-2">
-            <h2 id="menu-heading" className="text-lg font-semibold">
-              Menu
-            </h2>
-            <span className="text-xs font-medium text-stone-500 tabular-nums dark:text-stone-400">
-              {menu.items.length} items
-            </span>
-          </div>
-          {menu.source ? (
-            <p className="mt-1 text-xs text-stone-500 dark:text-stone-400">
-              Menu data: {menu.source.provider}
-              {menu.source.outlet ? `, ${menu.source.outlet}` : ""} · fetched {menu.source.fetchedAt}. Prices and
-              availability can change.
-            </p>
+            <div className="thela-fade thela-delay-3 mt-7 flex w-full flex-col items-center gap-2.5">
+              <Text size="xsm" color="secondary" className="uppercase tracking-[0.16em]">
+                {cart.lines.length > 0 ? "Quick add" : "Try an order"}
+              </Text>
+              <div className="flex flex-wrap justify-center gap-2">
+                {chips.map((sample) => (
+                  <Button
+                    key={sample}
+                    label={sample}
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => appendPhrase(sample)}
+                    isDisabled={locked}
+                    className="!rounded-full !bg-[var(--color-background-surface)]/85 backdrop-blur"
+                  />
+                ))}
+              </div>
+            </div>
+          </section>
+
+          {showPreview ? (
+            <div className="mt-10 sm:mt-12">
+              <OrderPreview
+                cart={cart}
+                placedOrder={placedOrder}
+                menuName={menu.name}
+                canConfirm={canConfirm}
+                canClear={canClear}
+                onConfirm={() => void confirmOrder()}
+                onClear={() => void cancelOrder()}
+              />
+            </div>
           ) : null}
-          <div className="mt-3 space-y-2">
-            {categories.map((category, index) => (
-              <MenuCategory
-                key={category.name}
-                name={category.name}
-                count={category.items.length}
-                defaultOpen={allCategoriesOpen || index === 0}
+        </main>
+
+        <footer className="relative z-10 border-t border-[var(--color-border)]/70">
+          <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 px-4 py-5 text-center sm:flex-row sm:px-6 sm:text-left">
+            <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
+              <Text size="xsm" color="secondary">
+                Thela · open-source voice ordering
+              </Text>
+              <a
+                href={REPO_URL}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--color-text-secondary)] underline-offset-4 hover:text-[var(--color-text-primary)] hover:underline"
               >
-                <ul className="divide-y divide-stone-200 dark:divide-stone-800">
-                  {category.items.map((item) => (
-                    <li key={item.id} className="py-2.5">
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <p className="text-sm font-medium">
-                            {item.name}
-                            {!item.available ? (
-                              <span className="ml-2 rounded-full bg-stone-200 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-stone-600 uppercase dark:bg-stone-800 dark:text-stone-300">
-                                Sold out
-                              </span>
-                            ) : null}
-                          </p>
-                          {item.description ? (
-                            <p className="mt-0.5 text-xs text-stone-500 dark:text-stone-400">{item.description}</p>
-                          ) : null}
-                        </div>
-                        <p className="shrink-0 text-sm font-medium tabular-nums">
-                          {formatMoney(item.priceMinor, menu.currency)}
-                        </p>
-                      </div>
-                      {customisationsFor(item).map(({ group, options }) => (
-                        <p
-                          key={group.id}
-                          className="mt-1 text-[11px] leading-relaxed text-stone-500 dark:text-stone-400"
-                        >
-                          <span className="font-medium text-stone-600 dark:text-stone-300">
-                            {group.name}
-                            {group.min >= 1 ? " (required)" : ""}:
-                          </span>{" "}
-                          {options.map((option) => formatOptionChoice(option, menu.currency)).join(" · ")}
-                        </p>
-                      ))}
-                    </li>
-                  ))}
-                </ul>
-              </MenuCategory>
-            ))}
+                <Icon icon={GithubIcon} size="xsm" />
+                GitHub
+              </a>
+              <Text size="xsm" color="secondary">
+                MIT
+              </Text>
+            </div>
+            <ul aria-label="Active providers" className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5">
+              {providerItems.map((item) => (
+                <li key={item.label} className="inline-flex items-center gap-1.5">
+                  <span
+                    aria-hidden="true"
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      item.on ? "bg-[var(--color-success)]" : "bg-[var(--color-border-emphasized)]"
+                    }`}
+                  />
+                  <Text size="xsm" color="secondary">
+                    {item.label}
+                  </Text>
+                </li>
+              ))}
+            </ul>
           </div>
-        </section>
-      </main>
-    </div>
+        </footer>
+
+        <MenuDrawer menu={menu} isOpen={menuOpen} onOpenChange={setMenuOpen} onPickItem={handlePickItem} />
+
+        <ImportMenuDialog
+          isOpen={importOpen}
+          onOpenChange={setImportOpen}
+          canUseAi={providers.menuImport}
+          onImported={handleImported}
+        />
+
+        <p className="sr-only" role="status" aria-live="polite">
+          {announcement}
+        </p>
+      </div>
+    </AppShell>
   );
 }

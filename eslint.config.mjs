@@ -20,6 +20,8 @@ const eslintConfig = defineConfig([
     "**/coverage/**",
     "**/next-env.d.ts",
     "apps/demo/.next/**",
+    "apps/demo/src/themes/**/*.d.ts",
+    "apps/demo/src/themes/**/*.js",
   ]),
 ]);
 

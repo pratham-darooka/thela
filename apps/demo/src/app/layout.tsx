@@ -1,6 +1,7 @@
+import "./globals.css";
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
-import "./globals.css";
+import { Providers } from "./providers";
 
 function siteUrl(): URL {
   const explicit = process.env.NEXT_PUBLIC_SITE_URL;
@@ -37,16 +38,16 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f4eee4" },
-    { media: "(prefers-color-scheme: dark)", color: "#120f0c" },
+    { media: "(prefers-color-scheme: light)", color: "#f5efe5" },
+    { media: "(prefers-color-scheme: dark)", color: "#14110f" },
   ],
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
-      <body className="min-h-dvh bg-[#f4eee4] text-stone-900 antialiased dark:bg-[#120f0c] dark:text-stone-100">
-        {children}
+      <body className="antialiased">
+        <Providers>{children}</Providers>
       </body>
     </html>
   );

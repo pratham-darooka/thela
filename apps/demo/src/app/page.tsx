@@ -14,5 +14,6 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function Home() {
   const runtime = await getRuntime();
-  return <Kiosk menu={runtime.menu} providers={runtime.providers} />;
+  const menus = await runtime.catalog.list();
+  return <Kiosk initialMenu={runtime.menu} initialMenus={menus} providers={runtime.providers} />;
 }
