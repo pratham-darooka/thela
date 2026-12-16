@@ -27,7 +27,8 @@
 </p>
 
 <p align="center">
-  <sub><a href="docs/media/walkthrough.mp4">Watch the walkthrough (MP4, 500 KB)</a> · Recorded locally with no API keys</sub>
+  <sub><a href="docs/media/walkthrough.mp4">Watch the walkthrough (MP4, 500 KB)</a> · Recorded locally with no API keys</sub><br>
+  <sub><strong>Live demo:</strong> <a href="https://thela-phi.vercel.app">thela-phi.vercel.app</a></sub>
 </p>
 
 ## Why Thela

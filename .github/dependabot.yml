@@ -24,6 +24,8 @@ updates:
           - vitest
           - tsx
     ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
       - dependency-name: "@astryxdesign/*"
         update-types: ["version-update:semver-minor"]
   - package-ecosystem: github-actions

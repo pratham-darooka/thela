@@ -4,7 +4,7 @@
   "private": true,
   "license": "MIT",
   "description": "Open-source voice ordering layer for restaurant kiosks.",
-  "homepage": "https://github.com/pratham-darooka/thela#readme",
+  "homepage": "https://thela-phi.vercel.app",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/pratham-darooka/thela.git"
