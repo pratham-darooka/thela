@@ -33,7 +33,7 @@
 
 ## Why Thela
 
-- **A waiter with an order pad, not a chatbot.** The kiosk has one text field and one order preview. There is no chat window. The pad keeps the guest's text and the preview updates as they type or speak.
+- **A waiter with an order pad, not a chatbot.** The kiosk is a neo-Swiss layout on Astryx: porcelain paper, ink type, one cobalt accent, hairline rules, one text field, and one order preview. There is no chat window. The pad keeps the guest's text and the preview updates as they type or speak.
 - **Add and remove like a waiter.** Edits are live and destructive. Delete words to drop an item, or write `make it one`, `no sweet lassi`, `remove it`, or `reduce it to one`. Correction fillers such as `actually`, `wait`, and `no` still read.
 - **Clarifications appear right there.** An unreadable pad shows a prompt directly under the field. Partial words never flash errors, and the prompt waits for a 650 ms quiet beat before it appears. The order preview stays accurate.
 - **Any menu can be imported.** Paste text or upload a PDF, menu photo, text file, or Thela JSON. AI reads items, prices, sizes, and add-ons into Thela format. Core then checks every rule and price before the menu goes live. The Sadak Chaap menu is only demo seed data.
