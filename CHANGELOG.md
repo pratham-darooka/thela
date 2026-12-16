@@ -21,6 +21,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Thi
 - Widened the order pad text inset so the placeholder and value sit clear of the border. Left inset is 24px.
 - Refreshed logos, wordmark, favicon, Open Graph image, README screenshots, and the 30-second walkthrough GIF and MP4.
 - Documented that the hosted demo has voice input on and no model keys.
+- Stop voice listening when a clip receives HTTP 429 and show the wait time under the order pad.
 
 ### Fixed
 

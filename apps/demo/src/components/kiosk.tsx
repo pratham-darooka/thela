@@ -171,6 +171,7 @@ export function Kiosk({
   const rafRef = useRef<number | null>(null);
   const vadRef = useRef<VadState>({ ...EMPTY_VAD });
   const vadTickRef = useRef<() => void>(() => undefined);
+  const stopVoiceRef = useRef<() => void>(() => undefined);
 
   const settlePhase = useCallback(() => {
     setPhase(voiceOnRef.current ? "listening" : "ready");
@@ -315,6 +316,8 @@ export function Kiosk({
         const data: unknown = await response.json().catch(() => null);
         if (!response.ok) {
           setError(readApiError(data));
+          // A spent voice quota will not clear by listening again. Stop the mic and let the guest type or read the wait time.
+          if (response.status === 429) stopVoiceRef.current();
           return;
         }
         const turn = data as TurnJson;
@@ -682,6 +685,10 @@ export function Kiosk({
     if (context) void context.close().catch(() => undefined);
     setPhase((current) => (current === "listening" || current === "hearing" ? "ready" : current));
   }, [cancelActiveCapture]);
+
+  useEffect(() => {
+    stopVoiceRef.current = stopVoice;
+  }, [stopVoice]);
 
   /**
    * Start a new session for a menu. Used for the first load, the menu switcher,

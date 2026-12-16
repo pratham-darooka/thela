@@ -34,7 +34,7 @@ The seed menu files live outside `apps/demo`, so `apps/demo/next.config.ts` trac
 
 The public demo uses one Sarvam key, so voice input has two limits.
 
-1. **Edge firewall.** A Vercel Firewall custom rule named `Voice demo abuse guard` limits `POST /api/turn` prefix requests to 10 per IP in 60 seconds. Excess requests are denied before they reach the function. Hobby allows one rate limit rule. The rule is published to production.
+1. **Edge firewall.** A Vercel Firewall custom rule named `Voice demo abuse guard` limits `POST /api/turn` prefix requests to 10 per IP in 60 seconds. Excess requests are denied with HTTP 403 before they reach the function. Hobby allows one rate limit rule. The rule is published to production.
 2. **Application quota.** The demo route `apps/demo/src/app/api/turn/route.ts` counts each multipart audio request before it reads or sends the clip. Defaults are strict:
    - 5 clips per IP per minute
    - 20 clips per IP per hour
