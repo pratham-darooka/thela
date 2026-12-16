@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security report
+    url: https://github.com/pratham-darooka/thela/security/advisories/new
+    about: Report a vulnerability privately. Do not open a public issue.
+  - name: Question or design idea
+    url: https://github.com/pratham-darooka/thela/discussions
+    about: Ask a question or share how you want to use Thela.

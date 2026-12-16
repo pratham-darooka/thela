@@ -1,0 +1,49 @@
+name: Feature request
+description: Suggest a capability, adapter, or menu workflow.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Describe the guest or operator problem first. A clear problem helps us judge the right design.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve?
+      placeholder: Guests want to change a size without retyping the whole order.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would you like to happen?
+      placeholder: Describe the flow from the guest's point of view.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Order pad or order preview
+        - Voice input or spoken replies
+        - Menu import
+        - Parser or intent router
+        - POS or storage adapters
+        - Evals
+        - Docs or tooling
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you considered
+      placeholder: Other ways the guest could do this today.
+  - type: checkboxes
+    id: contribute
+    attributes:
+      label: Contribution
+      options:
+        - label: I can help implement or test this.

@@ -1,16 +1,113 @@
-# voice-kiosk
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="brand/wordmark-dark.svg">
+    <img src="brand/wordmark.svg" alt="Thela — voice ordering for restaurant kiosks" width="440">
+  </picture>
+</p>
 
-Open voice ordering layer for restaurant kiosks. A guest speaks an order. The kiosk updates the cart on screen, confirms it, and sends it to a POS through an adapter. The repository includes a runnable demo with two menus: a Swiggy seed menu for "Sadak Chaap" and the fictional "Mocha House" sample.
+<p align="center">
+  <a href="https://github.com/pratham-darooka/thela/actions/workflows/ci.yml"><img src="https://github.com/pratham-darooka/thela/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-1B1613" alt="MIT License"></a>
+  <img src="https://img.shields.io/badge/node-%3E%3D22-1B1613" alt="Node 22 or later">
+  <img src="https://img.shields.io/badge/evals-17%2F17%20exact%20cart-FF7A1A" alt="Local evals: 17 of 17 cases with an exact cart match">
+  <a href="https://astryx.atmeta.com"><img src="https://img.shields.io/badge/UI-Astryx-1B1613" alt="Astryx design system"></a>
+</p>
+
+<h1 align="center">Say it once. Watch the order build.</h1>
+
+<p align="center">
+  Thela is the open-source voice layer for restaurant kiosks.<br>
+  A guest types or speaks an order. One live order pad updates the bill as they go, and one key places it at the POS.
+</p>
+
+<p align="center">
+  <a href="docs/media/walkthrough.mp4">
+    <img src="docs/media/walkthrough.gif" alt="28-second walkthrough: typing an order, correcting it, removing an add-on, browsing the menu, and placing the order" width="820">
+  </a>
+</p>
+
+<p align="center">
+  <sub><a href="docs/media/walkthrough.mp4">Watch the walkthrough (MP4, 500 KB)</a> · Recorded locally with no API keys</sub>
+</p>
+
+## Why Thela
+
+- **A waiter with an order pad, not a chatbot.** The kiosk has one text field and one order preview. There is no chat window. The pad keeps the guest's text and the preview updates as they type or speak.
+- **Add and remove like a waiter.** Edits are live and destructive. Delete words to drop an item, or write `make it one`, `no sweet lassi`, `remove it`, or `reduce it to one`. Correction fillers such as `actually`, `wait`, and `no` still read.
+- **Clarifications appear right there.** An unreadable pad shows a prompt directly under the field. Partial words never flash errors, and the prompt waits for a 650 ms quiet beat before it appears. The order preview stays accurate.
+- **Any menu can be imported.** Paste text or upload a PDF, menu photo, text file, or Thela JSON. AI reads items, prices, sizes, and add-ons into Thela format. Core then checks every rule and price before the menu goes live. The Sadak Chaap menu is only demo seed data.
+- **Swap any provider.** Speech in, intent routing, order parsing, speech out, menus, sessions, orders, and menu drafting all arrive through ports. Local rule-based adapters keep the demo working with zero keys.
+- **Tested like a product.** 137 unit and contract tests and 17 deterministic evals cover the turn flow, destructive corrections, provider contracts, and menu import. Both seed menus pass with a 100% exact cart match.
+
+## Quick start
+
+Requires Node.js 22 or later and npm.
+
+```bash
+npm install
+npm run dev
+```
+
+Open http://localhost:3000. The demo loads the Sadak Chaap seed menu by default. The demo works without API keys: the local rule-based router and parser handle every order. To use the fictional sample menu, run `MENU_ID=mocha-house npm run dev`.
+
+```text
+Start / try
+├── Type "2 full afghani chaap with sweet lassi"      → 2× Afghani Chaap + Sweet Lassi   ₹1,196
+├── Add ", make it one"                               → 1× Afghani Chaap + Sweet Lassi     ₹598
+├── Add ", no sweet lassi"                            → 1× Afghani Chaap (Full)            ₹459
+├── Add ", add a chaap tikka roll with roomali"       → + Chaap Tikka Roll (Roomali)       ₹768
+└── Confirm order                                     → Order placed · order-001 · pad clears
+```
+
+<p align="center">
+  <img src="docs/media/order-pad.png" alt="Thela kiosk with a live order pad and an order preview showing two Full Afghani Chaap with Sweet Lassi and one Chaap Tikka Roll with Roomali for ₹1,505" width="820">
+</p>
+
+## Import any menu
+
+Menus are data. The Sadak Chaap file is a Swiggy snapshot for testing. Bring your own menu through the `Import menu` dialog or the CLI.
+
+<p align="center">
+  <img src="docs/media/import-menu.png" alt="Import a menu dialog with a file drop zone, pasted menu text, menu name, and currency fields" width="720">
+</p>
+
+```bash
+# Paste text, a PDF, a menu photo, or a .txt/.md file. AI reads it into Thela format.
+npm run import-menu -- --file menu.pdf --name "Cafe Tara" --outlet Indiranagar --url https://example.com/menu
+
+# Thela JSON menus skip AI and validate locally.
+npm run import-menu -- --file my-menu.json
+```
+
+| Input | How Thela reads it |
+| --- | --- |
+| Pasted text, `.txt`, `.md` | AI menu drafter |
+| `.pdf` | Text extracted with `unpdf`, then AI menu drafter. Scanned PDFs ask for page images. |
+| `.png`, `.jpg`, `.webp` | Vision-capable LLM reads items, variants, and add-ons from the photo |
+| Thela `.json` | `parseMenu` validates locally. No key needed. |
+
+The AI returns a draft. Core `buildMenuFromDraft` assigns ids, derives speech aliases, turns absolute variant prices into deltas from the default variant, and clamps add-on limits. `parseMenu` validates the result. If validation fails, the reason goes back to the model once. The demo saves imported menus to `data/menus` when the disk is writable, and switches the kiosk to the new menu.
+
+AI import uses the same `LLM_API_KEY`, `LLM_BASE_URL`, and `LLM_MODEL` as the order parser. Any OpenAI-compatible chat completions endpoint works. See [docs/menus.md](docs/menus.md) for the format and limits.
+
+<p align="center">
+  <img src="docs/media/menu-drawer.png" alt="Searchable collapsible menu drawer showing Mango Lassi and Sweet Lassi search results" width="820">
+</p>
+
+## Architecture
+
+The core has zero runtime dependencies. Every outside service goes through a port. Swap a provider, or run offline with the local adapters.
 
 ```mermaid
 flowchart LR
   subgraph Driving["Driving adapters"]
     Web["Next.js demo routes and UI"]
+    CLI["import-menu CLI"]
   end
   subgraph Core["packages/core (pure TypeScript)"]
-    In["Inbound port: KioskSession"]
-    UC["KioskSessionService"]
-    Dom["Domain: menu, order draft, patch rules, cart"]
+    In["Inbound ports"]
+    UC["KioskSessionService + MenuImportService"]
+    Dom["Domain: menu, order draft, patch rules, cart, menu builder"]
     Out["Outbound ports"]
     In --> UC --> Dom
     UC --> Out
@@ -18,13 +115,14 @@ flowchart LR
   subgraph Driven["Driven adapters"]
     STT["Sarvam speech to text"]
     Jev["TypeSafe Jev intent router"]
-    LLM["OpenAI-compatible parser"]
+    LLM["OpenAI-compatible parser and menu drafter"]
     TTS["ElevenLabs text to speech"]
-    Menu["File menu catalog"]
-    Mem["In-memory session store and order sink"]
+    Menu["Menu catalog"]
+    Mem["Session store and order sink"]
     Local["Local rule-based router and parser"]
   end
   Web --> In
+  CLI --> In
   Out --> STT
   Out --> Jev
   Out --> LLM
@@ -34,183 +132,50 @@ flowchart LR
   Out --> Local
 ```
 
-The core has zero runtime dependencies. Every outside service goes through a port. You can swap a provider or run offline with the local adapters.
+| Package | Role |
+| --- | --- |
+| [`packages/core`](packages/core) | Domain, ports, `KioskSessionService`, `MenuImportService`, `buildMenuFromDraft` |
+| [`packages/adapters`](packages/adapters) | Sarvam, Jev, ElevenLabs, LLM parser and menu drafter, file catalog, in-memory store and sink, rule-based router and parser, menu file reader, CLI |
+| [`packages/evals`](packages/evals) | Utterance files, runner, report formatter, CLI |
+| [`apps/demo`](apps/demo) | Next.js 16 kiosk UI, API routes, runtime wiring, Thela Astryx theme |
 
-## Quick start
+Read [docs/architecture.md](docs/architecture.md) for the turn flow, the live compose pipeline, order patch operations, and routes.
 
-```bash
-npm install
-npm run dev
-```
+## Providers
 
-Open http://localhost:3000. The demo loads the Sadak Chaap seed menu by default. The live order panel sits above the conversation, and the order pad below it keeps the whole order in text. To try the fictional sample menu, run `MENU_ID=mocha-house npm run dev`. Restart the server after you change `MENU_ID`.
+| Variable | Provider | Effect when set | Default when absent |
+| --- | --- | --- | --- |
+| `SARVAM_API_KEY` | Sarvam | Hands-free voice input. Sarvam STT `saaras:v4`. | Mic off. Typing works. |
+| `JEV_API_KEY` | TypeSafe Jev | Intent routing for spoken turns | Local rule-based router |
+| `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL` | Any OpenAI-compatible endpoint | Order parsing and AI menu import | Local parser; AI import off |
+| `ELEVENLABS_API_KEY` | ElevenLabs | Spoken replies | Text replies only |
+| `MENU_ID`, `MENU_DIR` | Demo | Menu to load and menu directory | `sadak-chaap`, repo `examples/menus` |
 
-The demo works without API keys. In that mode, the local rule-based router and parser handle the ordering flow. Typed text goes into the order pad and applies on its own after a short pause, or at once with Enter. The voice controls appear only when `SARVAM_API_KEY` is set.
-
-To enable live providers, copy `.env.example` to `apps/demo/.env.local` and fill the keys you have. Restart `npm run dev` after you change the file. The header of the demo shows which providers are active.
-
-| Variable | Effect when set | Default |
-| --- | --- | --- |
-| `SARVAM_API_KEY` | Enables voice input through Sarvam speech to text | Off |
-| `SARVAM_STT_MODEL` | Sarvam STT model | `saaras:v4` |
-| `JEV_API_KEY` | Uses TypeSafe Jev for intent routing | Local rules |
-| `JEV_MODEL` | Jev model | `jev-latest` |
-| `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL` | Uses an OpenAI-compatible chat completions endpoint for order parsing. All three are required. | Local parser |
-| `ELEVENLABS_API_KEY` | Enables spoken replies through ElevenLabs | Off (text replies only) |
-| `ELEVENLABS_VOICE_ID` | ElevenLabs voice | `JBFqnCBsd6RMkjVDRZzb` (docs example voice) |
-| `ELEVENLABS_MODEL_ID` | ElevenLabs model | `eleven_multilingual_v2` |
-| `MENU_ID` | Menu id for the demo. Any `<id>.json` in the menus directory works. | `sadak-chaap` |
-| `MENU_DIR` | Directory with `<menuId>.json` files for the demo | Resolved from the repo's `examples/menus` |
-
-## How the demo behaves
-
-The kiosk works like a waiter with an order pad. The order panel sits above the conversation. The order pad below the conversation keeps the guest's whole order as text.
-
-- The live order panel shows the order that the pad describes. Each applied change updates the lines, the subtotal, and the item count in place.
-- The order pad never clears on its own. When typing pauses for 1.1 seconds, the kiosk reads the whole pad as one complete order and replaces the order above with it. Edit the pad to add, change, or remove items. Clear the pad to clear the order. Enter applies a pending change at once.
-- The kiosk reads the pad as a sequence of phrases. Separate items with commas, "and", or "then". A phrase after "with" stays an add-on when it names an option of the current item. Follow-up phrases such as "make it two" or "remove the sweet lassi" work in the same pad. One example: "2 full afghani chaap with sweet lassi, and a chaap tikka roll with roomali".
-- There is no Send button. `Confirm order` places the order and empties the pad for the next guest. A spoken "confirm", "that's all", or "place my order" does the same. `Start over` clears the pad and the draft, and a spoken "cancel" does the same.
-- `Quick add` chips append their phrase to the end of the pad and apply it at once.
-- With `SARVAM_API_KEY`, `Start voice ordering` opens the microphone and listens hands-free. Each finished utterance is transcribed, applied, and added to the pad, so voice and typing update the same order pad. `Pause listening` closes the microphone.
-- When `ELEVENLABS_API_KEY` is set, reply speech plays after each turn. Voice detection pauses while a reply plays, so the kiosk does not hear its own reply.
-
-## Repository layout
-
-```text
-voice-kiosk/
-├── apps/demo/                 Next.js 16 kiosk UI and API routes
-├── packages/core/             Domain, ports, and use cases (no runtime dependencies)
-├── packages/adapters/         Provider, file, memory, and rule-based adapters
-├── packages/evals/            Utterance cases, runner, report, and CLI
-├── examples/menus/            sadak-chaap.json (Swiggy seed data) and mocha-house.json (fictional sample)
-├── .env.example
-└── package.json               npm workspaces and root scripts
-```
-
-## Seed menu: Sadak Chaap
-
-`examples/menus/sadak-chaap.json` is test seed data from the Swiggy page for the Sadak Chaap outlet in Powai, Mumbai.
-
-- Source: `https://www.swiggy.com/city/mumbai/sadak-chaap-powai-rest444878` (restaurant id 444878)
-- Fetched: 2026-12-15
-- Contents: 220 items in 15 categories, 377 option groups, and 1083 options
-
-The file maps every customisation that Swiggy lists for these items:
-
-- 34 items have a required single-select variant group, `Quantity` or `Portion`. The item price is the default variant price. The other choice is a price delta: Afghani Chaap (bestseller) is ₹259 for Half (6pcs), and Full (12pcs) adds ₹200.
-- 122 items have add-on groups. Each group keeps its Swiggy name (`Choice Of Roll`, `Beverages`, `Extras`, and others), its choices, its prices, and its maximum count. All add-on groups are optional.
-- Free add-on choices have a price delta of 0.
-- 5 Meal For One items are sold out on Swiggy. They stay in the file with `"available": false`.
-- Swiggy lists one biryani under "Recommended" and again under "Biryani, Rice & Pulav". The seed file keeps it once, under the real category.
-- Group ids and option ids include the item id, so every option id is unique across the menu and belongs to one item.
-- Item aliases drop bracketed text such as "(bestseller)" and extend "Spl" to "Special". Option aliases drop quantities such as "(6pcs)" or "[300 Ml]". Then "full", "half", and "sweet lassi" match in speech.
-
-The seed file has a `source` object with the provider, URL, outlet, and fetch date. The demo shows this note under the Menu heading. The Menu card groups items by category in collapsible sections. Each item lists its own customisations with price deltas.
-
-Swiggy prices and availability change. This file is a snapshot for testing, not a live price feed.
-
-## How a turn works
-
-1. A route calls the `KioskSession` inbound port with text or audio.
-2. For audio, the `SpeechToText` adapter returns a transcript. `KioskSessionService` then handles the turn the same way as text.
-3. The `DecisionModel` picks one intent: `ADD_ITEM`, `MODIFY_ITEM`, `REMOVE_ITEM`, `CONFIRM_ORDER`, `CANCEL_ORDER`, or `OTHER`.
-4. `CONFIRM_ORDER` places the order through `OrderSink`. `CANCEL_ORDER` clears the draft. `OTHER` gets a short reply. The other three intents continue to the parser.
-5. The `LanguageModel` returns an `OrderPatch` with item ids, option ids, and quantities. It never returns prices.
-6. Core `applyPatch` validates every operation against the menu and the current draft. It fills default options, merges identical lines, and keeps the draft unchanged on any error.
-7. Core `buildCartView` computes line prices and the subtotal in integer minor units from the menu.
-8. The reply text goes to the optional `TextToSpeech` adapter. A speech failure adds a warning and keeps the text reply.
-
-The typed order pad takes a different path. `POST /api/compose` calls `composeText` with the full pad text. It skips the intent router. The `LanguageModel` runs with mode `compose` and an empty draft, and the result replaces the draft. Empty text clears the draft. A parse error or menu rule error keeps the previous draft and returns a clarification. Voice turns still use the steps above, and the demo appends an applied voice transcript to the pad.
-
-The API routes are `POST /api/session`, `POST /api/turn` (JSON text or multipart audio), `POST /api/compose`, `POST /api/confirm`, and `POST /api/cancel`. Errors return `{ "error": { "code", "message" } }` with a user-safe message. Provider details stay in the server log.
-
-## Order patch operations
-
-| Operation | Fields | Meaning |
-| --- | --- | --- |
-| `addLine` | `itemId`, `quantity`, `optionIds` | Add a line. Identical configurations merge into one line. |
-| `setOptions` | `lineId`, `groupId`, `optionIds` | Replace the selections in one option group. |
-| `setQuantity` | `lineId`, `quantity` | Set a quantity from 1 to 20. |
-| `removeLine` | `lineId` | Remove a line. |
-
-Rules enforced by core:
-
-- Item, option, and quantity values must exist in the menu and be available.
-- Option counts must stay within each group's `min` and `max`.
-- A group with a `defaultOptionId` fills that option when the group is unselected.
-- A patch is atomic. An invalid operation returns an error and leaves the draft unchanged.
-- Option ids are unique across the whole menu.
-
-## Menu format
-
-`examples/menus/mocha-house.json` is a small fictional sample. `examples/menus/sadak-chaap.json` is the larger seed menu. `parseMenu` validates both files.
-
-- `Menu`: `id`, `name`, `currency` (three-letter code), `items`, `optionGroups`, `source?`.
-- `MenuSource`: `provider`, `url`, `outlet?`, `fetchedAt`, `note?`.
-- `MenuItem`: `id`, `name`, `category`, `description?`, `aliases?`, `priceMinor`, `available?`, `optionGroupIds`.
-- `OptionGroup`: `id`, `name`, `min`, `max`, `defaultOptionId?`, `options`.
-- `MenuOption`: `id`, `name`, `aliases?`, `priceDeltaMinor`, `available?`.
-
-Prices are integers in minor units (paise for INR). `priceDeltaMinor` can be negative: Small is −3000 paise, or −₹30. One `OptionGroup` is shared by all items that list its id. A real menu with per-item customisations uses one group per item and keeps the item id in the group id.
+Copy [.env.example](.env.example) to `apps/demo/.env.local` and restart the dev server. Keys are server-side only. See [docs/adapters.md](docs/adapters.md) for endpoint shapes and live test status.
 
 ## Evals
 
 ```bash
-npm run eval                                                   # every file in packages/evals/utterances
-npm run eval -- --utterances packages/evals/utterances/sadak-chaap.json
-npm run eval -- --mode live                                    # Jev + LLM parser; needs keys, makes paid API calls
-npm run eval -- --json                                         # JSON array of reports
+npm run eval
 ```
 
-`packages/evals/utterances/` holds one file per menu. `mocha-house.json` has 10 cases. `sadak-chaap.json` has 7 cases: variant change and quantity, a terse phrase with an option, a roll choice with a standalone drink, biryani add-ons, preparation and add-on changes, a sold-out item, and two separate items in one sentence. Each report prints:
+| Menu | Cases | Cart exact match | Clarification rate | Latency p50 / p95 |
+| --- | --- | --- | --- | --- |
+| Mocha House | 10/10 | 100.0% | 9.1% | 0 ms / 2 ms |
+| Sadak Chaap | 7/7 | 100.0% | 11.1% | 5 ms / 11 ms |
 
-- Cases passed and exact cart match rate
-- Clarification rate
-- Latency p50 and p95
-- Token usage
-- Per-case problems
+Local runs use zero tokens. `npm run eval -- --mode live` runs the same cases through Jev and the LLM parser. Cases and reports live in [docs/evals.md](docs/evals.md) and [packages/evals](packages/evals).
 
-Last local run (2026-12-16):
+## Documentation
 
-```text
-voice-kiosk evals (local mode, menu mocha-house)
-Cases passed: 10/10
-Cart exact match rate: 100.0%
-Clarification rate: 9.1% (2/22 turns)
-Latency p50: 0 ms, p95: 2 ms
-Tokens: 0 input, 0 output
-
-voice-kiosk evals (local mode, menu sadak-chaap)
-Cases passed: 7/7
-Cart exact match rate: 100.0%
-Clarification rate: 11.1% (2/18 turns)
-Latency p50: 5 ms, p95: 11 ms
-Tokens: 0 input, 0 output
-```
-
-Local latency depends on the machine. Clarified turns are expected in four cases: a vague request, two separate items in one sentence in each menu, and a sold-out item.
-
-## Provider notes and test status
-
-The provider adapters use the endpoints and field names below. Do not change them without checking the provider docs.
-
-- Sarvam STT: `POST https://api.sarvam.ai/speech-to-text`, header `api-subscription-key`, multipart `file`, `model`, `mode=transcribe`. The adapter strips MIME parameters such as `;codecs=opus`, because Sarvam rejects them.
-- TypeSafe Jev: `POST https://api.typesafe.ai/v1/systemone`, header `Authorization: Bearer`, body `{ model, state, questions }`. The adapter reads `answers.intent`.
-- ElevenLabs TTS: `POST https://api.elevenlabs.io/v1/text-to-speech/{voice_id}?output_format=mp3_44100_128`, header `xi-api-key`, body `{ text, model_id }`.
-- LLM parser: `{LLM_BASE_URL}/chat/completions` with Bearer auth. The input JSON has a `mode` field: `utterance` for one spoken phrase or `compose` for the whole order pad. The adapter sends no `response_format` field and reads JSON from the reply text.
-
-Verified live on 2026-12-15 and 2026-12-16 with synthetic speech clips from the macOS `say` command, sent as WAV uploads and through a Chromium fake microphone:
-
-- Sarvam speech to text with WAV audio and with a browser `MediaRecorder` recording (`audio/webm;codecs=opus`).
-- Jev intent routing for `ADD_ITEM`, `MODIFY_ITEM`, `CONFIRM_ORDER`, and `OTHER`.
-- Hands-free voice on the Sadak Chaap seed menu. `Start voice ordering` found the start and end of the utterance, sent the clip, and wrote the transcript into the order pad with no Send action. "I'd like a full afghani chaap with a sweet lassi" gave Afghani Chaap (bestseller) with Full (12pcs) and Sweet Lassi for ₹598.
-- Typing ", make it two" at the end of the same pad applied on its own and rewrote the order to ₹1,196. `Confirm order` returned an order number and emptied the pad.
-
-Covered by tests with fake HTTP responses, but not verified against the live services:
-
-- The OpenAI-compatible LLM parser adapter. No LLM key was used.
-- The ElevenLabs text-to-speech adapter and reply playback. No ElevenLabs key was used. The listening pause during reply playback did not run live.
-- Live eval mode (`--mode live`) needs the LLM variables above and did not run.
+| Guide | Contents |
+| --- | --- |
+| [Quick start](docs/quickstart.md) | Demo flow, environment variables, commands |
+| [Architecture](docs/architecture.md) | Ports, turn flow, live compose, patch rules, routes |
+| [Menus and import](docs/menus.md) | Import from PDF, photo, text, or JSON. Thela menu format. Seed data notes. |
+| [Adapters](docs/adapters.md) | Provider endpoints, local parser rules, live verification notes |
+| [Evals](docs/evals.md) | How to run and add eval cases |
+| [Deploy](docs/deploy.md) | Production build, Vercel, production checklist |
 
 ## Commands
 
@@ -218,28 +183,26 @@ Covered by tests with fake HTTP responses, but not verified against the live ser
 | --- | --- |
 | `npm run dev` | Start the demo on port 3000 |
 | `npm run build` | Build the demo for production |
-| `npm run start` | Serve the production build on port 3000 |
+| `npm run start` | Serve the production build |
 | `npm run typecheck` | Type-check packages, tests, and the demo |
-| `npm run lint` | Run ESLint across the repo |
+| `npm run lint` | Run ESLint |
 | `npm test` | Run Vitest unit and contract tests |
-| `npm run eval` | Run the local utterance evals for both menus |
+| `npm run eval` | Run local evals for both menus |
+| `npm run import-menu -- --help` | Import a menu to Thela JSON |
+| `npm run astryx -- <command>` | Run the Astryx design system CLI |
 
-## Limits
+## Contributing
 
-- Sessions and placed orders live in process memory. A restart clears them.
-- The demo takes no payment. Orders go to an in-memory order sink.
-- Sessions are process-local. Do not run several server instances without a shared `SessionStore`.
-- `MENU_ID` is read once per server process. Restart the server after you change it.
-- Menu questions are not answered in v0. `OTHER` turns get a short guidance reply.
-- The local parser handles one item per phrase. It supports add, option change, quantity change, removal, and "another". Option phrases resolve against the groups of the matched item or open line. Phrases after "with" attach as add-ons when the item has a matching option. Two separate items joined by "and" get a clarification in voice turns. A named item without a change verb is an add, so terse phrases such as "full afghani chaap" work.
-- In compose mode, the local parser splits the order pad on commas, periods, "and", "plus", "then", and "also". A phrase after "with" stays an add-on when it has no quantity or command of its own and matches an option of the current item. Each chunk runs against the draft built by the earlier chunks. Complex phrasing needs the LLM parser.
-- The local parser needs aliases for names with bracketed text. The seed file adds them for Sadak Chaap. A new menu needs its own aliases.
-- The Swiggy seed menu is a snapshot from 2026-12-15. Prices, availability, and items can change.
-- Hands-free voice uses an audio-level threshold to find speech and silence. Loud rooms can send noise clips, and quiet speech can be missed.
-- Voice calls the Sarvam speech-to-text endpoint once per utterance. The chat shows no partial transcript while the guest speaks. The order updates after the guest pauses.
-- A voice clip is sent after one second of silence, or at 28 seconds if the guest keeps speaking. The API accepts audio files up to 5 MB.
-- The API routes have no authentication. This is a demo, not a storefront deployment.
+Thela is open source under the MIT License. Contributions are welcome and there is no CLA.
+
+- Read [CONTRIBUTING.md](CONTRIBUTING.md) before you open a pull request.
+- Pick an item from [ROADMAP.md](ROADMAP.md), or open an issue with the forms.
+- Follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+- Report vulnerabilities privately through [SECURITY.md](SECURITY.md).
+- Read [GOVERNANCE.md](GOVERNANCE.md) for roles, decisions, and releases.
+
+The UI uses the [Astryx](https://astryx.atmeta.com) design system with a Thela theme. Brand assets live in [brand/](brand): the rising soundwave canopy over a street cart.
 
 ## License
 
-MIT. See `LICENSE`.
+[MIT](LICENSE) © Thela contributors.

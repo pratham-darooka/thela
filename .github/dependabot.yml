@@ -1,0 +1,37 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      astryx:
+        patterns:
+          - "@astryxdesign/*"
+          - "@stylexjs/*"
+      next:
+        patterns:
+          - next
+          - react
+          - react-dom
+          - eslint-config-next
+      dev-tools:
+        patterns:
+          - typescript
+          - eslint
+          - vitest
+          - tsx
+    ignore:
+      - dependency-name: "@astryxdesign/*"
+        update-types: ["version-update:semver-minor"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions:
+        patterns:
+          - "*"

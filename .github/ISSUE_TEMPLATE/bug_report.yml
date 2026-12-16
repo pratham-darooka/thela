@@ -1,0 +1,61 @@
+name: Bug report
+description: Report something that does not work as documented.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for helping improve Thela. Remove API keys and private menu data from logs and screenshots before you post.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Tell us what you did, what you expected, and what happened instead.
+      placeholder: I typed an order in the pad and expected the preview to show the add-on.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Run `npm run dev`
+        2. Open http://localhost:3000
+        3. Type "2 full afghani chaap with sweet lassi"
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Order pad or order preview
+        - Voice input or spoken replies
+        - Menu import
+        - Parser or intent router
+        - Adapters or provider setup
+        - Docs, brand, or tooling
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: menu
+    attributes:
+      label: Menu in use
+      description: The seed menu, the Mocha House sample, or an imported menu. Do not attach private menus.
+      placeholder: sadak-chaap
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Node version, browser, operating system, and which providers are on. Never paste keys.
+      placeholder: Node 24.4, Chrome 141, macOS 26, Sarvam on, local parser.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Console or server output
+      description: Paste only relevant lines. Remove secrets and private data.
+      render: shell
