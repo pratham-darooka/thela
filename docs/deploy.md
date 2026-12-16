@@ -14,7 +14,7 @@ The production server listens on port 3000. Set provider keys in the server envi
 
 ## Deploy the demo to Vercel
 
-The public demo runs at [thela-phi.vercel.app](https://thela-phi.vercel.app). It has no provider keys, so the local router and parser handle orders. AI menu import is off there, and Thela JSON imports stay in memory.
+The public demo runs at [thela-phi.vercel.app](https://thela-phi.vercel.app). Voice input is on through Sarvam (`SARVAM_API_KEY` is stored as a sensitive Production and Preview variable). The intent router, order parser, spoken replies, and AI menu import are off because no other provider keys are set. Local rules handle text ordering, and Thela JSON imports stay in memory.
 
 1. Import `pratham-darooka/thela` in Vercel.
 2. Set the Root Directory to `apps/demo`.

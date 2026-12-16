@@ -4,6 +4,23 @@ All notable changes to Thela are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). This project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- [VISION.md](VISION.md): open-core business model, KPI catalogue, event schema plan, privacy levels, and build sequence for Thela Cloud.
+- [MARKETING.md](MARKETING.md): positioning, channel plan, 14-day launch calendar, ready-to-post drafts, and outreach scripts.
+- Vertical mobile walkthrough clip at `docs/media/walkthrough-vertical.mp4`.
+- Sarvam voice input on the public Vercel demo through a sensitive `SARVAM_API_KEY` variable for Production and Preview.
+- Neo-Swiss eight-column background grid and monospace micro-labels.
+
+### Changed
+
+- Replaced the warm cream and orange theme with a neo-Swiss system: porcelain paper, ink type, one cobalt accent, marigold as a brand signal, Figtree headings, JetBrains Mono labels, flat surfaces, sharp radii, and hairline rules.
+- Widened the order pad text inset so the placeholder and value sit clear of the border. Left inset is 24px.
+- Refreshed logos, wordmark, favicon, Open Graph image, README screenshots, and the 30-second walkthrough GIF and MP4.
+- Documented that the hosted demo has voice input on and no model keys.
+
 ## [0.1.0] - 2026-12-16
 
 The first public release.

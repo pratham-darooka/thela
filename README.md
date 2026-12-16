@@ -28,7 +28,7 @@
 
 <p align="center">
   <sub><a href="docs/media/walkthrough.mp4">Watch the walkthrough (MP4, 500 KB)</a> · Recorded locally with no API keys</sub><br>
-  <sub><strong>Live demo:</strong> <a href="https://thela-phi.vercel.app">thela-phi.vercel.app</a></sub>
+  <sub><strong>Live demo:</strong> <a href="https://thela-phi.vercel.app">thela-phi.vercel.app</a> · voice input on</sub>
 </p>
 
 ## Why Thela
@@ -178,6 +178,7 @@ Local runs use zero tokens. `npm run eval -- --mode live` runs the same cases th
 | [Evals](docs/evals.md) | How to run and add eval cases |
 | [Deploy](docs/deploy.md) | Production build, Vercel, production checklist |
 | [Vision](VISION.md) | Business model, KPI catalogue, event schema plan, build sequence |
+| [Launch playbook](MARKETING.md) | Positioning, channel plan, launch posts, outreach scripts |
 
 ## Commands
 
