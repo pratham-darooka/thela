@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { MenuNotFoundError, parseMenu, type Menu, type MenuCatalog } from "@voice-kiosk/core";
+import { MenuNotFoundError, parseMenu, type Menu, type MenuCatalog } from "@thela/core";
 
 const MENU_ID_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
 

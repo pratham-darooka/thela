@@ -7,7 +7,7 @@ function percent(value: number): string {
 /** Build a plain-text summary for terminals and CI logs. */
 export function formatReport(report: EvalReport): string {
   const lines: string[] = [];
-  lines.push(`voice-kiosk evals (${report.mode} mode, menu ${report.menuId})`);
+  lines.push(`thela evals (${report.mode} mode, menu ${report.menuId})`);
   lines.push(`Cases passed: ${report.passedCases}/${report.totalCases}`);
   lines.push(`Cart exact match rate: ${percent(report.cartExactMatchRate)}`);
   lines.push(`Clarification rate: ${percent(report.clarificationRate)} (${report.clarifiedTurns}/${report.totalTurns} turns)`);

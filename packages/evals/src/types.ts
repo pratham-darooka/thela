@@ -1,4 +1,4 @@
-import type { Intent, TurnStatus } from "@voice-kiosk/core";
+import type { Intent, TurnStatus } from "@thela/core";
 
 export type ExpectedLine = {
   itemId: string;

@@ -8,7 +8,7 @@ import {
   type Intent,
   type Menu,
   type TurnResult,
-} from "@voice-kiosk/core";
+} from "@thela/core";
 import {
   InMemoryOrderSink,
   InMemorySessionStore,

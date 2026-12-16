@@ -16,7 +16,7 @@ import {
   type MenuItem,
   type MenuOption,
   type OptionGroup,
-} from "@voice-kiosk/core";
+} from "@thela/core";
 import { readApiError, type SessionJson, type TurnAudioJson, type TurnJson } from "@/lib/turn-json";
 import type { ProviderStatus } from "@/server/runtime";
 
@@ -807,7 +807,7 @@ export function Kiosk({ menu, providers }: { menu: Menu; providers: ProviderStat
         <div className="mx-auto flex max-w-6xl flex-wrap items-end justify-between gap-4 px-4 py-6 sm:px-6">
           <div>
             <p className="text-xs font-semibold tracking-[0.2em] text-amber-800 uppercase dark:text-amber-300">
-              voice-kiosk demo
+              Thela voice kiosk demo
             </p>
             <h1 className="mt-1 text-3xl font-semibold tracking-tight sm:text-4xl">{menu.name}</h1>
           </div>

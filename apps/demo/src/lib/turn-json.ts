@@ -1,4 +1,4 @@
-import type { CartView, Intent, TokenUsage, TurnResult, TurnStatus, TurnTimings } from "@voice-kiosk/core";
+import type { CartView, Intent, TokenUsage, TurnResult, TurnStatus, TurnTimings } from "@thela/core";
 
 export type TurnAudioJson = {
   base64: string;

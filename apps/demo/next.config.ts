@@ -6,7 +6,7 @@ const nextConfig: NextConfig = {
   experimental: {
     agentUpgrade: false,
   },
-  transpilePackages: ["@voice-kiosk/core", "@voice-kiosk/adapters"],
+  transpilePackages: ["@thela/core", "@thela/adapters"],
   turbopack: {
     rules: {
       "*.css": {

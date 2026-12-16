@@ -9,8 +9,8 @@ import type {
   PatchOperation,
   ProposePatchInput,
   ProposedPatch,
-} from "@voice-kiosk/core";
-import { ModelOutputError, applyPatch, emptyDraft } from "@voice-kiosk/core";
+} from "@thela/core";
+import { ModelOutputError, applyPatch, emptyDraft } from "@thela/core";
 
 type AliasMatch = { id: string; start: number; end: number; length: number };
 type Candidate = { id: string; phrases: string[] };

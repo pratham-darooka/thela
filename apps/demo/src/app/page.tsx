@@ -7,8 +7,8 @@ export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
   const runtime = await getRuntime();
   return {
-    title: `${runtime.menu.name} voice kiosk · voice-kiosk demo`,
-    description: `Voice ordering demo for ${runtime.menu.name}. Speak an order, confirm on screen, send it to the POS.`,
+    title: `${runtime.menu.name} voice kiosk`,
+    description: `Order from ${runtime.menu.name} by typing or speaking. Thela keeps a live order pad and updates the cart as you go.`,
   };
 }
 

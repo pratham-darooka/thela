@@ -7,7 +7,7 @@ import {
   InMemorySessionStore,
   JevDecisionModel,
   LlmLanguageModel,
-} from "@voice-kiosk/adapters";
+} from "@thela/adapters";
 import { formatReport } from "./report";
 import { loadUtterances, localAdapters, runEvals, type ResolvedAdapters } from "./runner";
 import type { EvalReport } from "./types";

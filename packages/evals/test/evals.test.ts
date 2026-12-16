@@ -49,7 +49,7 @@ describe("local evals", () => {
     const utterances = await loadUtterances(utterancesPath);
     const report = await runEvals({ mode: "local", utterances, adapters: localAdapters(menuDir) });
     const text = formatReport(report);
-    expect(text).toContain("voice-kiosk evals (local mode, menu mocha-house)");
+    expect(text).toContain("thela evals (local mode, menu mocha-house)");
     expect(text).toContain("Cart exact match rate: 100.0%");
     expect(text).toContain("Clarification rate:");
     expect(text).toContain("Latency p50:");

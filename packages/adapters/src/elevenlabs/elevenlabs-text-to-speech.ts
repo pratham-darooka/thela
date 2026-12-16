@@ -1,5 +1,5 @@
-import type { SpeechOutput, TextToSpeech } from "@voice-kiosk/core";
-import { ProviderError } from "@voice-kiosk/core";
+import type { SpeechOutput, TextToSpeech } from "@thela/core";
+import { ProviderError } from "@thela/core";
 import { errorMessage, providerMessage, type FetchLike } from "../internal/http";
 
 export type ElevenLabsTextToSpeechConfig = {

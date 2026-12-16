@@ -1,5 +1,5 @@
-import type { DecisionAnswer, DecisionModel, DecisionQuestion, Intent } from "@voice-kiosk/core";
-import { ModelOutputError } from "@voice-kiosk/core";
+import type { DecisionAnswer, DecisionModel, DecisionQuestion, Intent } from "@thela/core";
+import { ModelOutputError } from "@thela/core";
 
 const CONFIRM_PATTERNS: RegExp[] = [
   /\b(confirm|place (the |my )?order|check ?out|pay)\b/,

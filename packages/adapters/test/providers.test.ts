@@ -7,7 +7,7 @@ import {
   parseMenu,
   type DecisionQuestion,
   type Menu,
-} from "@voice-kiosk/core";
+} from "@thela/core";
 import {
   ElevenLabsTextToSpeech,
   FileMenuCatalog,

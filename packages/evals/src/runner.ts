@@ -8,14 +8,14 @@ import {
   type OrderSink,
   type SessionStore,
   type TurnResult,
-} from "@voice-kiosk/core";
+} from "@thela/core";
 import {
   FileMenuCatalog,
   InMemoryOrderSink,
   InMemorySessionStore,
   RuleBasedDecisionModel,
   RuleBasedLanguageModel,
-} from "@voice-kiosk/adapters";
+} from "@thela/adapters";
 import type { CaseOutcome, EvalCase, EvalReport, ExpectedLine, TurnOutcome, UtteranceFile } from "./types";
 
 export type ResolvedAdapters = {

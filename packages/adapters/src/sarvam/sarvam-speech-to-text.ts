@@ -1,5 +1,5 @@
-import type { AudioInput, SpeechToText, TranscriptResult } from "@voice-kiosk/core";
-import { ProviderError } from "@voice-kiosk/core";
+import type { AudioInput, SpeechToText, TranscriptResult } from "@thela/core";
+import { ProviderError } from "@thela/core";
 import { errorMessage, isRecord, providerMessage, type FetchLike } from "../internal/http";
 
 /** Sarvam rejects MIME parameters such as `;codecs=opus`. Keep only the bare type. */

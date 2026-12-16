@@ -1,4 +1,4 @@
-import type { OrderSink, OrderToPlace, PlacedOrder, SessionStore, StoredSession } from "@voice-kiosk/core";
+import type { OrderSink, OrderToPlace, PlacedOrder, SessionStore, StoredSession } from "@thela/core";
 
 /** Keeps session state in process memory. Data is cloned on the way in and out. */
 export class InMemorySessionStore implements SessionStore {

@@ -1,4 +1,4 @@
-import { MAX_ORDER_TEXT_LENGTH } from "@voice-kiosk/core";
+import { MAX_ORDER_TEXT_LENGTH } from "@thela/core";
 import { NextResponse } from "next/server";
 import { serializeTurn } from "@/lib/turn-json";
 import { badRequest, mapError, readJsonObject, readSessionId } from "@/server/http";

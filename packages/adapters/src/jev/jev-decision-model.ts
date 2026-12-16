@@ -1,5 +1,5 @@
-import type { DecisionAnswer, DecisionModel, DecisionQuestion } from "@voice-kiosk/core";
-import { ProviderError } from "@voice-kiosk/core";
+import type { DecisionAnswer, DecisionModel, DecisionQuestion } from "@thela/core";
+import { ProviderError } from "@thela/core";
 import { errorMessage, isRecord, providerMessage, type FetchLike } from "../internal/http";
 
 export type JevDecisionModelConfig = {

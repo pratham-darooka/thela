@@ -1,8 +1,14 @@
 {
-  "name": "@voice-kiosk/demo",
+  "name": "@thela/demo",
   "version": "0.1.0",
   "private": true,
+  "description": "Next.js demo kiosk for Thela with the Sadak Chaap seed menu and the Mocha House sample menu.",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/thela-hq/thela.git",
+    "directory": "apps/demo"
+  },
   "scripts": {
     "dev": "next dev --port 3000",
     "build": "next build",
@@ -10,8 +16,8 @@
     "typegen": "next typegen"
   },
   "dependencies": {
-    "@voice-kiosk/adapters": "0.1.0",
-    "@voice-kiosk/core": "0.1.0",
+    "@thela/adapters": "0.1.0",
+    "@thela/core": "0.1.0",
     "next": "16.5.1",
     "react": "19.3.1",
     "react-dom": "19.3.1"

@@ -1,9 +1,17 @@
 {
-  "name": "voice-kiosk",
+  "name": "thela",
   "version": "0.1.0",
   "private": true,
   "license": "MIT",
-  "description": "Open voice ordering layer for restaurant kiosks. Speak an order, confirm on screen, send it to the POS.",
+  "description": "Open-source voice ordering layer for restaurant kiosks.",
+  "homepage": "https://thela.dev",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/thela-hq/thela.git"
+  },
+  "bugs": {
+    "url": "https://github.com/thela-hq/thela/issues"
+  },
   "engines": {
     "node": ">=22"
   },
@@ -12,10 +20,10 @@
     "apps/*"
   ],
   "scripts": {
-    "dev": "npm run dev -w @voice-kiosk/demo",
-    "build": "npm run build -w @voice-kiosk/demo",
-    "start": "npm run start -w @voice-kiosk/demo",
-    "typecheck": "tsc --noEmit -p tsconfig.json && npm run typegen -w @voice-kiosk/demo && tsc --noEmit -p apps/demo/tsconfig.json",
+    "dev": "npm run dev -w @thela/demo",
+    "build": "npm run build -w @thela/demo",
+    "start": "npm run start -w @thela/demo",
+    "typecheck": "tsc --noEmit -p tsconfig.json && npm run typegen -w @thela/demo && tsc --noEmit -p apps/demo/tsconfig.json",
     "lint": "eslint .",
     "test": "vitest run",
     "eval": "tsx packages/evals/src/cli.ts"

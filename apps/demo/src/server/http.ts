@@ -5,7 +5,7 @@ import {
   ModelOutputError,
   ProviderError,
   SessionNotFoundError,
-} from "@voice-kiosk/core";
+} from "@thela/core";
 import { NextResponse } from "next/server";
 
 export function jsonError(status: number, code: string, message: string): NextResponse {
@@ -25,22 +25,22 @@ export function mapError(error: unknown): NextResponse {
     return jsonError(503, "VOICE_NOT_CONFIGURED", "Voice input is not configured. Please type your order.");
   }
   if (error instanceof ProviderError) {
-    console.error(`[voice-kiosk] provider failure (${error.provider}): ${error.message}`);
+    console.error(`[thela] provider failure (${error.provider}): ${error.message}`);
     return jsonError(502, "PROVIDER_UNAVAILABLE", "A speech or model service did not respond. Please try again.");
   }
   if (error instanceof ModelOutputError) {
-    console.error(`[voice-kiosk] model output failure (${error.provider}): ${error.message}`);
+    console.error(`[thela] model output failure (${error.provider}): ${error.message}`);
     return jsonError(502, "MODEL_OUTPUT", "Sorry, I could not read that. Please try again.");
   }
   if (error instanceof MenuNotFoundError) {
-    console.error(`[voice-kiosk] menu not found: ${error.menuId}`);
+    console.error(`[thela] menu not found: ${error.menuId}`);
     return jsonError(404, "MENU_NOT_FOUND", "The menu is not available.");
   }
   if (error instanceof MenuValidationError) {
-    console.error(`[voice-kiosk] menu validation failure: ${error.message}`);
+    console.error(`[thela] menu validation failure: ${error.message}`);
     return jsonError(500, "MENU_INVALID", "The menu could not be loaded.");
   }
-  console.error("[voice-kiosk] unexpected error", error);
+  console.error("[thela] unexpected error", error);
   return jsonError(500, "INTERNAL", "Something went wrong. Please try again.");
 }
 

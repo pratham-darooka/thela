@@ -1,5 +1,5 @@
-import type { LanguageModel, Menu, OrderPatch, ProposePatchInput, ProposedPatch } from "@voice-kiosk/core";
-import { ModelOutputError, ProviderError } from "@voice-kiosk/core";
+import type { LanguageModel, Menu, OrderPatch, ProposePatchInput, ProposedPatch } from "@thela/core";
+import { ModelOutputError, ProviderError } from "@thela/core";
 import { errorMessage, isRecord, providerMessage, type FetchLike } from "../internal/http";
 
 export type LlmLanguageModelConfig = {

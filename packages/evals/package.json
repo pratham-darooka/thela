@@ -1,14 +1,20 @@
 {
-  "name": "@voice-kiosk/evals",
+  "name": "@thela/evals",
   "version": "0.1.0",
   "private": true,
+  "description": "Utterance evals, runner, report, and CLI for Thela.",
   "license": "MIT",
   "type": "module",
   "exports": {
     ".": "./src/index.ts"
   },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/thela-hq/thela.git",
+    "directory": "packages/evals"
+  },
   "dependencies": {
-    "@voice-kiosk/adapters": "0.1.0",
-    "@voice-kiosk/core": "0.1.0"
+    "@thela/adapters": "0.1.0",
+    "@thela/core": "0.1.0"
   }
 }

@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { KioskSessionService, type KioskSession, type Menu } from "@voice-kiosk/core";
+import { KioskSessionService, type KioskSession, type Menu } from "@thela/core";
 import {
   ElevenLabsTextToSpeech,
   FileMenuCatalog,
@@ -11,7 +11,7 @@ import {
   RuleBasedDecisionModel,
   RuleBasedLanguageModel,
   SarvamSpeechToText,
-} from "@voice-kiosk/adapters";
+} from "@thela/adapters";
 
 export type ProviderStatus = {
   speechInput: boolean;
@@ -27,7 +27,7 @@ export type AppRuntime = {
   providers: ProviderStatus;
 };
 
-const RUNTIME_KEY = Symbol.for("voice-kiosk.runtime");
+const RUNTIME_KEY = Symbol.for("thela.runtime");
 const DEFAULT_MENU_ID = "sadak-chaap";
 const MENU_ID_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
 const DEFAULT_ELEVENLABS_VOICE_ID = "JBFqnCBsd6RMkjVDRZzb";
