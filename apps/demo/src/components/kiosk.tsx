@@ -28,13 +28,7 @@ import {
 } from "@/lib/turn-json";
 import type { MenuSummary, ProviderStatus } from "@/lib/types";
 import { ThelaMark } from "./brand";
-import {
-  BookOpenIcon,
-  GithubIcon,
-  PencilIcon,
-  SoundBarsIcon,
-  SparklesIcon,
-} from "./icons";
+import { BookOpenIcon, GithubIcon, PencilIcon, SparklesIcon } from "./icons";
 import { ImportMenuDialog } from "./import-menu-dialog";
 import { MenuDrawer } from "./menu-drawer";
 import { OrderPreview, type PlacedOrder } from "./order-preview";
@@ -846,7 +840,7 @@ export function Kiosk({
     const node = textareaRef.current;
     if (!node) return;
     node.style.height = "auto";
-    const next = Math.min(Math.max(node.scrollHeight, 64), 180);
+    const next = Math.min(Math.max(node.scrollHeight, 72), 200);
     node.style.height = `${next}px`;
   }, [text]);
 
@@ -971,26 +965,24 @@ export function Kiosk({
   return (
     <AppShell height="auto" contentPadding={0}>
       <div className="relative flex min-h-dvh flex-col overflow-x-clip">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 h-[560px] bg-[radial-gradient(ellipse_55%_60%_at_50%_0%,var(--color-accent-muted),transparent_72%)]"
-        />
-
-        <header className="relative z-20 border-b border-[var(--color-border)]/70 bg-[var(--color-background-body)]/80 backdrop-blur-md">
-          <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-4 sm:gap-4 sm:px-6">
+        <header className="sticky top-0 z-30 border-b border-[var(--color-line-bold)] bg-[var(--color-background-body)]">
+          <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-4 sm:gap-6 sm:px-6">
             <Link
               href="/"
               aria-label="Thela home"
-              className="flex shrink-0 items-center gap-2.5 rounded-full py-1 pe-2 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--color-accent)]"
+              className="flex shrink-0 items-center gap-2.5 rounded-[4px] py-1 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--color-accent)]"
             >
-              <ThelaMark size={34} />
-              <span className="font-heading text-lg font-bold tracking-tight text-[var(--color-text-primary)]">
+              <ThelaMark size={32} />
+              <span className="font-heading text-xl font-bold tracking-[-0.045em] text-[var(--color-text-primary)]">
                 Thela
+              </span>
+              <span className="hidden border-l border-[var(--color-border-emphasized)] ps-3 font-mono text-[10px] font-medium uppercase tracking-[0.16em] text-[var(--color-text-secondary)] lg:inline">
+                Voice ordering
               </span>
             </Link>
 
             <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
-              <div className="min-w-0 w-[142px] sm:w-[220px]">
+              <div className="w-[142px] min-w-0 sm:w-[220px]">
                 <Selector
                   label="Restaurant menu"
                   isLabelHidden
@@ -1042,33 +1034,43 @@ export function Kiosk({
           </div>
         </header>
 
-        <main className="relative z-10 mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 pb-12 sm:px-6">
+        <div
+          aria-hidden="true"
+          className="thela-grid-lines pointer-events-none absolute inset-x-0 top-16 hidden h-[640px] sm:block"
+        />
+
+        <main className="relative z-10 mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 pb-14 sm:px-6">
           <section
             aria-label="Order pad and suggestions"
-            className="mx-auto flex w-full max-w-2xl flex-col items-center pt-10 text-center sm:pt-16"
+            className="mx-auto flex w-full max-w-2xl flex-col items-center pt-12 text-center sm:pt-20"
           >
-            <div className="thela-fade thela-delay-1 inline-flex items-center gap-2 rounded-full border border-[var(--color-border)] bg-[var(--color-background-surface)]/80 px-3 py-1 text-xs font-medium text-[var(--color-text-secondary)] shadow-[var(--shadow-low)] backdrop-blur">
-              <SoundBarsIcon className="h-3.5 w-3.5 text-[var(--color-icon-accent)]" />
-              Voice ordering at {menu.name}
+            <div className="thela-fade thela-delay-1 inline-flex max-w-full items-center gap-2.5 rounded-[4px] border border-[var(--color-line-bold)] bg-[var(--color-background-surface)] px-3 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--color-text-primary)] sm:text-[11px]">
+              <span aria-hidden="true" className="inline-block h-2 w-2 shrink-0 bg-[var(--color-brand-sun)]" />
+              <span className="shrink-0">Voice ordering</span>
+              <span aria-hidden="true" className="text-[var(--color-border-emphasized)]">
+                /
+              </span>
+              <span className="truncate">{menu.name}</span>
             </div>
 
             <Heading
               level={1}
               type="display-2"
-              className="thela-rise thela-delay-1 mt-5 text-balance tracking-[-0.03em]"
+              className="thela-rise thela-delay-1 mt-6 text-balance tracking-[-0.05em]"
             >
               What can I get you?
             </Heading>
             <Text
               as="p"
+              display="block"
               type="large"
               color="secondary"
-              className="thela-rise thela-delay-2 mt-2 max-w-xl text-balance"
+              className="thela-rise thela-delay-2 mt-3 max-w-xl text-balance"
             >
               Type your whole order or tap the mic. The order and the bill update as you type.
             </Text>
 
-            <div className="thela-rise thela-delay-2 relative mt-8 w-full">
+            <div className="thela-rise thela-delay-2 relative mt-9 w-full">
               <form onSubmit={handleSubmit} className="relative" aria-label="Order pad">
                 <TextArea
                   ref={textareaRef}
@@ -1087,15 +1089,9 @@ export function Kiosk({
                   htmlMaxLength={MAX_ORDER_TEXT_LENGTH}
                   aria-describedby="order-pad-status"
                   containerClassName="w-full"
-                  controlClassName="[&_textarea]:!min-h-[64px] [&_textarea]:!resize-none [&_textarea]:!pr-16 [&_textarea]:!text-base [&_textarea]:!leading-relaxed [&_textarea::placeholder]:!text-[var(--color-text-secondary)] [&_textarea::placeholder]:!opacity-60 !rounded-[1.75rem] !border-[var(--color-border-emphasized)] !bg-[var(--color-background-surface)] !shadow-[var(--shadow-high)] focus-within:!border-[var(--color-accent)] focus-within:!ring-4 focus-within:!ring-[var(--color-accent-muted)]"
+                  controlClassName="[&_textarea]:!min-h-[72px] [&_textarea]:!resize-none [&_textarea]:!py-[23px] [&_textarea]:!ps-6 [&_textarea]:!pe-[4.75rem] [&_textarea]:!text-[17px] [&_textarea]:!leading-[1.45] [&_textarea]:!font-medium [&_textarea::placeholder]:!text-[var(--color-text-secondary)] [&_textarea::placeholder]:!opacity-65 !rounded-[14px] !border-[1.5px] !border-[var(--color-line-bold)] !bg-[var(--color-background-surface)] !shadow-none focus-within:!border-[var(--color-accent)] focus-within:!ring-[3px] focus-within:!ring-[var(--color-accent-muted)]"
                 />
-                <div className="absolute right-3 bottom-3">
-                  {voiceOn ? (
-                    <span
-                      aria-hidden="true"
-                      className="thela-ping absolute inset-0 rounded-full bg-[var(--color-accent)]"
-                    />
-                  ) : null}
+                <div className="absolute right-3.5 bottom-3.5">
                   <IconButton
                     label={voiceOn ? "Pause listening" : "Start voice ordering"}
                     icon={<Icon icon={voiceOn ? "stop" : "microphone"} />}
@@ -1113,7 +1109,7 @@ export function Kiosk({
                       if (voiceOn) stopVoice();
                       else void startVoice();
                     }}
-                    className="relative !h-10 !w-10 !rounded-full"
+                    className="!h-11 !w-11 !rounded-[10px]"
                   />
                 </div>
               </form>
@@ -1121,25 +1117,26 @@ export function Kiosk({
 
             <div
               id="order-pad-status"
-              className="mt-3 flex min-h-6 w-full items-center justify-center gap-2 px-2"
+              className="mt-4 flex min-h-6 w-full flex-wrap items-center justify-center gap-x-2.5 gap-y-1 px-2"
             >
               {listeningActive ? (
                 <span className="relative flex h-2 w-2" aria-hidden="true">
-                  <span className="thela-ping absolute inline-flex h-full w-full rounded-full bg-[var(--color-accent)]" />
-                  <span className="relative inline-flex h-2 w-2 rounded-full bg-[var(--color-accent)]" />
+                  <span className="thela-ping absolute inline-flex h-full w-full bg-[var(--color-accent)]" />
+                  <span className="relative inline-flex h-2 w-2 bg-[var(--color-accent)]" />
                 </span>
               ) : null}
               {updating ? <Spinner size="sm" aria-label="Updating order" /> : null}
-              {phase === "error" ? (
-                <Icon icon="error" color="error" size="sm" />
-              ) : statusText.startsWith("Order cleared") || notice ? (
-                <Icon icon="info" color="accent" size="sm" />
+              {phase === "error" ? <Icon icon="error" color="error" size="sm" /> : null}
+              {notice && !error && phase !== "error" ? (
+                <span aria-hidden="true" className="inline-block h-2 w-2 shrink-0 bg-[var(--color-brand-sun)]" />
               ) : null}
               <Text
                 as="p"
-                size="sm"
+                size="xsm"
                 color={updating || listeningActive ? "accent" : "secondary"}
-                className={error ? "sr-only" : undefined}
+                className={`font-mono text-[11px]! font-semibold uppercase tracking-[0.13em] ${
+                  error ? "sr-only" : phase === "error" ? "text-[var(--color-text-error)]!" : ""
+                }`}
               >
                 {statusText}
               </Text>
@@ -1156,10 +1153,15 @@ export function Kiosk({
             {error && phase !== "error" ? (
               <div
                 role="alert"
-                className="mt-2 flex w-full items-start gap-2.5 rounded-2xl border border-[var(--color-border-error)] bg-[var(--color-error-muted)] px-4 py-3 text-left"
+                className="mt-3 flex w-full items-start gap-2.5 rounded-[10px] border border-[var(--color-border-error)] bg-[var(--color-error-muted)] px-4 py-3 text-left"
               >
                 <Icon icon="error" color="error" size="sm" />
-                <Text as="p" display="block" size="sm" className="flex-1 leading-relaxed text-[var(--color-text-error)]">
+                <Text
+                  as="p"
+                  display="block"
+                  size="sm"
+                  className="flex-1 leading-relaxed text-[var(--color-text-error)]"
+                >
                   {error}
                 </Text>
               </div>
@@ -1169,21 +1171,27 @@ export function Kiosk({
               <div
                 role="group"
                 aria-label="Kiosk message"
-                className="thela-rise mt-3 flex w-full flex-col gap-3 rounded-2xl border border-[var(--color-border-emphasized)] bg-[var(--color-background-surface)] p-4 text-left shadow-[var(--shadow-med)] sm:flex-row sm:items-start"
+                className="thela-rise mt-3 flex w-full flex-col gap-3 rounded-[10px] border border-[var(--color-line-bold)] bg-[var(--color-background-surface)] p-4 text-left shadow-none sm:flex-row sm:items-start"
               >
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--color-accent-muted)] text-[var(--color-icon-accent)]">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] bg-[var(--color-accent-muted)] text-[var(--color-icon-accent)]">
                   <Icon icon="info" size="sm" />
                 </span>
                 <div className="min-w-0 flex-1">
                   {prompt.heard ? (
-                    <Text as="p" display="block" size="xsm" color="secondary" className="mb-1">
+                    <Text
+                      as="p"
+                      display="block"
+                      size="xsm"
+                      color="secondary"
+                      className="mb-1.5 font-mono text-[11px]! uppercase tracking-[0.1em]"
+                    >
                       Heard: “{prompt.heard}”
                     </Text>
                   ) : null}
                   <Text as="p" display="block" size="sm" weight="medium" className="leading-relaxed">
                     {prompt.message}
                   </Text>
-                  <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
                     {prompt.heard ? (
                       <Button
                         label="Put in the order pad"
@@ -1212,8 +1220,14 @@ export function Kiosk({
               </div>
             ) : null}
 
-            <div className="thela-fade thela-delay-3 mt-7 flex w-full flex-col items-center gap-2.5">
-              <Text size="xsm" color="secondary" className="uppercase tracking-[0.16em]">
+            <div className="thela-fade thela-delay-3 mt-8 flex w-full flex-col items-center gap-3">
+              <Text
+                as="p"
+                display="block"
+                size="xsm"
+                color="secondary"
+                className="font-mono text-[10px]! font-semibold uppercase tracking-[0.18em]"
+              >
                 {cart.lines.length > 0 ? "Quick add" : "Try an order"}
               </Text>
               <div className="flex flex-wrap justify-center gap-2">
@@ -1225,7 +1239,7 @@ export function Kiosk({
                     size="sm"
                     onClick={() => appendPhrase(sample)}
                     isDisabled={locked}
-                    className="!rounded-full !bg-[var(--color-background-surface)]/85 backdrop-blur"
+                    className="!rounded-[6px] !bg-[var(--color-background-surface)]"
                   />
                 ))}
               </div>
@@ -1233,7 +1247,7 @@ export function Kiosk({
           </section>
 
           {showPreview ? (
-            <div className="mt-10 sm:mt-12">
+            <div className="mt-10 sm:mt-14">
               <OrderPreview
                 cart={cart}
                 placedOrder={placedOrder}
@@ -1247,22 +1261,30 @@ export function Kiosk({
           ) : null}
         </main>
 
-        <footer className="relative z-10 border-t border-[var(--color-border)]/70">
+        <footer className="relative z-10 border-t border-[var(--color-line-bold)]">
           <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-3 px-4 py-5 text-center sm:flex-row sm:px-6 sm:text-left">
             <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
-              <Text size="xsm" color="secondary">
+              <Text
+                size="xsm"
+                color="secondary"
+                className="font-mono text-[10px]! font-medium uppercase tracking-[0.14em]"
+              >
                 Thela · open-source voice ordering
               </Text>
               <a
                 href={REPO_URL}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--color-text-secondary)] underline-offset-4 hover:text-[var(--color-text-primary)] hover:underline"
+                className="inline-flex items-center gap-1.5 font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-[var(--color-text-secondary)] underline-offset-4 hover:text-[var(--color-text-primary)] hover:underline"
               >
                 <Icon icon={GithubIcon} size="xsm" />
                 GitHub
               </a>
-              <Text size="xsm" color="secondary">
+              <Text
+                size="xsm"
+                color="secondary"
+                className="font-mono text-[10px]! font-medium uppercase tracking-[0.14em]"
+              >
                 MIT
               </Text>
             </div>
@@ -1271,11 +1293,15 @@ export function Kiosk({
                 <li key={item.label} className="inline-flex items-center gap-1.5">
                   <span
                     aria-hidden="true"
-                    className={`h-1.5 w-1.5 rounded-full ${
+                    className={`inline-block h-1.5 w-1.5 ${
                       item.on ? "bg-[var(--color-success)]" : "bg-[var(--color-border-emphasized)]"
                     }`}
                   />
-                  <Text size="xsm" color="secondary">
+                  <Text
+                    size="xsm"
+                    color="secondary"
+                    className="font-mono text-[10px]! font-medium uppercase tracking-[0.14em]"
+                  >
                     {item.label}
                   </Text>
                 </li>

@@ -146,7 +146,7 @@ Errors return `{ "error": { "code", "message" } }` with a user-safe message. Pro
 
 ## Demo UI
 
-- The UI uses the [Astryx](https://astryx.atmeta.com) design system with a custom Thela theme: warm paper, ink type, and a saffron accent.
+- The UI uses the [Astryx](https://astryx.atmeta.com) design system with a custom Thela theme in a neo-Swiss direction: porcelain paper, ink type, one cobalt accent, marigold only as a brand signal, Figtree type with JetBrains Mono labels, flat surfaces, hairline rules, and sharp radii.
 - `apps/demo/src/themes/thela/thelaTheme.ts` holds the theme tokens. `thela.css`, `thela.js`, and type files are built with `npm run astryx -- theme build`.
 - Components: `ThelaMark`, live order pad (`TextArea`), inline kiosk message, quick-add chips, `OrderPreview`, `MenuDrawer`, and `ImportMenuDialog`.
 - The layout follows the request: one order pad and one order preview, with a collapsible menu and menu import. No chat transcript.

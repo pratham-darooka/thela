@@ -77,16 +77,22 @@ export function MenuDrawer({ menu, isOpen, onOpenChange, onPickItem }: MenuDrawe
       padding={0}
       experimental={{ isFullWidthOnMobile: true }}
     >
-      <div className="sticky top-0 z-10 border-b border-[var(--color-border)] bg-[var(--color-background-surface)]/95 px-6 pt-5 pb-4 backdrop-blur">
+      <div className="sticky top-0 z-10 border-b border-[var(--color-line-bold)] bg-[var(--color-background-surface)] px-6 pt-6 pb-5">
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
-            <Text as="p" size="xsm" weight="semibold" color="accent" className="uppercase tracking-[0.18em]">
-              Menu
+            <Text
+              as="p"
+              display="block"
+              size="xsm"
+              color="accent"
+              className="font-mono text-[10px]! font-semibold uppercase tracking-[0.18em]"
+            >
+              Menu index
             </Text>
-            <Heading level={2} className="mt-0.5 truncate text-2xl! tracking-tight">
+            <Heading level={2} className="mt-1.5 truncate text-2xl! leading-none tracking-[-0.035em]">
               {menu.name}
             </Heading>
-            <Text as="p" display="block" size="sm" color="secondary" className="mt-0.5">
+            <Text as="p" display="block" size="xsm" color="secondary" className="mt-2 font-mono text-[11px]!">
               {menu.items.length} items · {menu.optionGroups.length} customisations
             </Text>
           </div>
@@ -112,9 +118,9 @@ export function MenuDrawer({ menu, isOpen, onOpenChange, onPickItem }: MenuDrawe
         </div>
       </div>
 
-      <div className="px-6 py-4">
+      <div className="px-6 py-5">
         {categories.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-[var(--color-border-emphasized)] px-5 py-10 text-center">
+          <div className="rounded-[10px] border border-dashed border-[var(--color-border-emphasized)] px-5 py-10 text-center">
             <Text as="p" display="block" weight="semibold">
               No dishes match “{query.trim()}”
             </Text>
@@ -137,8 +143,10 @@ export function MenuDrawer({ menu, isOpen, onOpenChange, onPickItem }: MenuDrawe
                 value={category.name}
                 trigger={
                   <span className="flex w-full items-center justify-between gap-3 pe-2">
-                    <span className="text-sm font-semibold text-[var(--color-text-primary)]">{category.name}</span>
-                    <span className="text-xs text-[var(--color-text-secondary)] tabular-nums">
+                    <span className="text-sm font-semibold tracking-[-0.01em] text-[var(--color-text-primary)]">
+                      {category.name}
+                    </span>
+                    <span className="font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--color-text-secondary)] tabular-nums">
                       {category.items.length} {category.items.length === 1 ? "item" : "items"}
                     </span>
                   </span>
@@ -158,7 +166,7 @@ export function MenuDrawer({ menu, isOpen, onOpenChange, onPickItem }: MenuDrawe
                             onPickItem(item.name);
                             handleOpenChange(false);
                           }}
-                          className="group flex w-full items-start justify-between gap-3 rounded-2xl px-3 py-2.5 text-left transition-colors hover:bg-[var(--color-background-muted)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-border-focus,var(--color-accent))] disabled:cursor-not-allowed disabled:opacity-50"
+                          className="group flex w-full items-start justify-between gap-3 rounded-[8px] px-3 py-3 text-left transition-colors hover:bg-[var(--color-background-muted)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] disabled:cursor-not-allowed disabled:opacity-45"
                         >
                           <span className="min-w-0 flex-1">
                             <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
@@ -166,7 +174,7 @@ export function MenuDrawer({ menu, isOpen, onOpenChange, onPickItem }: MenuDrawe
                                 {item.name}
                               </span>
                               {item.available ? null : (
-                                <span className="rounded-full bg-[var(--color-background-muted)] px-2 py-0.5 text-[11px] font-medium text-[var(--color-text-secondary)]">
+                                <span className="rounded-[4px] border border-[var(--color-border)] bg-[var(--color-background-muted)] px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-[var(--color-text-secondary)]">
                                   Sold out
                                 </span>
                               )}
@@ -191,12 +199,12 @@ export function MenuDrawer({ menu, isOpen, onOpenChange, onPickItem }: MenuDrawe
                             ) : null}
                           </span>
                           <span className="flex shrink-0 items-center gap-2 pt-0.5">
-                            <span className="text-sm font-semibold text-[var(--color-text-primary)] tabular-nums">
+                            <span className="font-mono text-sm font-semibold text-[var(--color-text-primary)] tabular-nums">
                               {formatMoney(item.priceMinor, menu.currency)}
                             </span>
                             <span
                               aria-hidden="true"
-                              className="flex h-6 w-6 items-center justify-center rounded-full bg-[var(--color-background-muted)] text-[var(--color-text-secondary)] transition-colors group-hover:bg-[var(--color-accent)] group-hover:text-[var(--color-on-accent)] group-disabled:hidden"
+                              className="flex h-6 w-6 items-center justify-center rounded-[5px] border border-[var(--color-border-emphasized)] bg-[var(--color-background-surface)] text-[var(--color-text-primary)] transition-colors group-hover:border-[var(--color-accent)] group-hover:bg-[var(--color-accent)] group-hover:text-[var(--color-on-accent)] group-disabled:hidden"
                             >
                               <Icon icon={PlusIcon} size="xsm" />
                             </span>
@@ -212,7 +220,7 @@ export function MenuDrawer({ menu, isOpen, onOpenChange, onPickItem }: MenuDrawe
         )}
 
         {menu.source ? (
-          <div className="mt-6 border-t border-[var(--color-border)] pt-4">
+          <div className="mt-6 border-t border-[var(--color-line-bold)] pt-4">
             <Text as="p" size="xsm" color="secondary" className="leading-relaxed">
               Menu data: {menu.source.provider}
               {menu.source.outlet ? `, ${menu.source.outlet}` : ""} · fetched {menu.source.fetchedAt}.

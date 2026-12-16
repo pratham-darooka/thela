@@ -13,17 +13,22 @@
 }
 
 body {
-  font-family: var(--font-family-body, ui-sans-serif, system-ui, sans-serif);
+  font-family: Figtree, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+
+::selection {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
 }
 
 @keyframes thela-rise {
   from {
     opacity: 0;
-    transform: translateY(14px) scale(0.985);
+    transform: translateY(12px);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translateY(0);
   }
 }
 
@@ -39,51 +44,46 @@ body {
 @keyframes thela-ping {
   0% {
     transform: scale(1);
-    opacity: 0.45;
+    opacity: 0.55;
   }
   80%,
   100% {
-    transform: scale(1.9);
+    transform: scale(2.1);
     opacity: 0;
   }
 }
 
-@keyframes thela-float {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-6px);
-  }
-}
-
 .thela-rise {
-  animation: thela-rise 480ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: thela-rise 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .thela-fade {
-  animation: thela-fade 700ms ease both;
+  animation: thela-fade 600ms ease both;
 }
 
 .thela-delay-1 {
-  animation-delay: 70ms;
+  animation-delay: 60ms;
 }
 
 .thela-delay-2 {
-  animation-delay: 140ms;
+  animation-delay: 120ms;
 }
 
 .thela-delay-3 {
-  animation-delay: 210ms;
+  animation-delay: 180ms;
 }
 
 .thela-ping {
-  animation: thela-ping 1.7s cubic-bezier(0, 0, 0.2, 1) infinite;
+  animation: thela-ping 1.6s cubic-bezier(0, 0, 0.2, 1) infinite;
 }
 
-.thela-float {
-  animation: thela-float 7s ease-in-out infinite;
+/* Neo-Swiss column grid: eight hairlines that fade into the page. */
+.thela-grid-lines {
+  background-image: linear-gradient(to right, var(--color-border) 1px, transparent 1px);
+  background-size: 12.5% 100%;
+  background-position: -1px 0;
+  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.85), transparent 92%);
+  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.85), transparent 92%);
 }
 
 @media (prefers-reduced-motion: reduce) {

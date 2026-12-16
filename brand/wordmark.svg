@@ -1,18 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 200" width="760" height="200" role="img" aria-label="Thela — voice ordering for restaurant kiosks">
   <title>Thela</title>
-  <g transform="translate(16 16) scale(0.328125)">
-    <rect width="512" height="512" rx="120" fill="#1B1613"/>
-    <g fill="#FF7A1A">
+  <g transform="translate(16 16) scale(0.3125)">
+    <rect width="512" height="512" rx="104" fill="#101828"/>
+    <g fill="#FFB43A">
       <rect x="134" y="198" width="36" height="70" rx="18"/>
       <rect x="186" y="164" width="36" height="104" rx="18"/>
       <rect x="238" y="128" width="36" height="140" rx="18"/>
       <rect x="290" y="98" width="36" height="170" rx="18"/>
       <rect x="342" y="66" width="36" height="202" rx="18"/>
     </g>
-    <rect x="104" y="286" width="304" height="28" rx="14" fill="#F4EEE4"/>
-    <circle cx="188" cy="400" r="30" fill="none" stroke="#F4EEE4" stroke-width="16"/>
-    <circle cx="324" cy="400" r="30" fill="none" stroke="#F4EEE4" stroke-width="16"/>
+    <rect x="104" y="286" width="304" height="28" rx="14" fill="#F6F3EC"/>
+    <circle cx="188" cy="400" r="30" fill="none" stroke="#F6F3EC" stroke-width="16"/>
+    <circle cx="324" cy="400" r="30" fill="none" stroke="#F6F3EC" stroke-width="16"/>
   </g>
-  <text x="212" y="122" font-family="Montserrat, Figtree, -apple-system, 'Segoe UI', sans-serif" font-size="104" font-weight="700" letter-spacing="-4" fill="#1B1613">Thela</text>
-  <text x="216" y="166" font-family="Figtree, -apple-system, 'Segoe UI', sans-serif" font-size="24" font-weight="500" letter-spacing="0.2" fill="#57534E">Voice ordering for restaurant kiosks</text>
+  <text x="212" y="124" font-family="Figtree, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="112" font-weight="700" letter-spacing="-6" fill="#0E0F12">Thela</text>
+  <text x="216" y="168" font-family="Figtree, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="23" font-weight="500" letter-spacing="0.2" fill="#55575F">Voice ordering for restaurant kiosks</text>
 </svg>
