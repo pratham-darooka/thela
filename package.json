@@ -4,13 +4,13 @@
   "private": true,
   "license": "MIT",
   "description": "Open-source voice ordering layer for restaurant kiosks.",
-  "homepage": "https://thela.dev",
+  "homepage": "https://github.com/pratham-darooka/thela#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/thela-hq/thela.git"
+    "url": "git+https://github.com/pratham-darooka/thela.git"
   },
   "bugs": {
-    "url": "https://github.com/thela-hq/thela/issues"
+    "url": "https://github.com/pratham-darooka/thela/issues"
   },
   "engines": {
     "node": ">=22"
@@ -26,9 +26,12 @@
     "typecheck": "tsc --noEmit -p tsconfig.json && npm run typegen -w @thela/demo && tsc --noEmit -p apps/demo/tsconfig.json",
     "lint": "eslint .",
     "test": "vitest run",
-    "eval": "tsx packages/evals/src/cli.ts"
+    "eval": "tsx packages/evals/src/cli.ts",
+    "import-menu": "tsx packages/adapters/src/menu-import/cli.ts",
+    "astryx": "node node_modules/@astryxdesign/cli/clients/cli/bin/astryx.mjs"
   },
   "devDependencies": {
+    "@astryxdesign/cli": "^0.7.26",
     "@types/node": "^26.6.12",
     "eslint": "^10.17.0",
     "eslint-config-next": "16.5.1",

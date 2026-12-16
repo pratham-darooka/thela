@@ -1,6 +1,11 @@
 import type { LanguageModel, Menu, OrderPatch, ProposePatchInput, ProposedPatch } from "@thela/core";
-import { ModelOutputError, ProviderError } from "@thela/core";
-import { errorMessage, isRecord, providerMessage, type FetchLike } from "../internal/http";
+import { ModelOutputError } from "@thela/core";
+import { isRecord, type FetchLike } from "../internal/http";
+import {
+  extractJsonObject,
+  requestChatCompletionJson,
+  type ChatMessage,
+} from "../internal/openai-chat";
 
 export type LlmLanguageModelConfig = {
   apiKey: string;
@@ -9,8 +14,6 @@ export type LlmLanguageModelConfig = {
   fetchImpl?: FetchLike;
   timeoutMs?: number;
 };
-
-type ChatMessage = { role: "system" | "user" | "assistant"; content: string };
 
 function describeMenuForPrompt(menu: Menu): unknown {
   return {
@@ -59,24 +62,6 @@ const SYSTEM_PROMPT = [
   "- Remove an option from an item with setOptions using the remaining selections of that group, or [] when the group allows zero.",
   "- If the request cannot be expressed, return {\"operations\":[]}.",
 ].join("\n");
-
-function extractJsonObject(text: string): unknown {
-  let cleaned = text.trim();
-  const fence = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(cleaned);
-  if (fence?.[1] !== undefined) cleaned = fence[1].trim();
-  try {
-    return JSON.parse(cleaned) as unknown;
-  } catch {
-    const start = cleaned.indexOf("{");
-    const end = cleaned.lastIndexOf("}");
-    if (start === -1 || end <= start) throw new ModelOutputError("llm", "reply has no JSON object");
-    try {
-      return JSON.parse(cleaned.slice(start, end + 1)) as unknown;
-    } catch {
-      throw new ModelOutputError("llm", "reply is not valid JSON");
-    }
-  }
-}
 
 function parsePatch(raw: unknown): OrderPatch {
   if (!isRecord(raw) || !Array.isArray(raw.operations)) {
@@ -133,13 +118,6 @@ function parsePatch(raw: unknown): OrderPatch {
   return { operations };
 }
 
-function readUsage(body: Record<string, unknown>): { inputTokens: number; outputTokens: number } {
-  const usage = isRecord(body.usage) ? body.usage : {};
-  const input = typeof usage.prompt_tokens === "number" ? usage.prompt_tokens : 0;
-  const output = typeof usage.completion_tokens === "number" ? usage.completion_tokens : 0;
-  return { inputTokens: input, outputTokens: output };
-}
-
 /**
  * Generic OpenAI-compatible chat completions adapter.
  * It sends one system prompt and one user message. It reads JSON from the reply text.
@@ -171,37 +149,14 @@ export class LlmLanguageModel implements LanguageModel {
       { role: "user", content: JSON.stringify(userPayload) },
     ];
 
-    let response: Response;
-    try {
-      response = await this.fetchImpl(`${this.baseUrl}/chat/completions`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${this.apiKey}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ model: this.model, messages, temperature: 0 }),
-        signal: AbortSignal.timeout(this.timeoutMs),
-      });
-    } catch (error) {
-      throw new ProviderError("llm", `request failed: ${errorMessage(error)}`);
-    }
-
-    const raw = await response.text();
-    if (!response.ok) {
-      throw new ProviderError("llm", `HTTP ${response.status}: ${providerMessage(raw)}`, response.status);
-    }
-
-    let body: unknown;
-    try {
-      body = JSON.parse(raw);
-    } catch {
-      throw new ProviderError("llm", "response is not JSON");
-    }
-    if (!isRecord(body) || !Array.isArray(body.choices) || body.choices.length === 0) {
-      throw new ProviderError("llm", "response has no choices");
-    }
-    const first = body.choices[0];
-    const content = isRecord(first) && isRecord(first.message) ? first.message.content : undefined;
-    if (typeof content !== "string") {
-      throw new ModelOutputError("llm", "response has no message content");
-    }
-    return { patch: parsePatch(extractJsonObject(content)), usage: readUsage(body) };
+    const { content, usage } = await requestChatCompletionJson({
+      apiKey: this.apiKey,
+      baseUrl: this.baseUrl,
+      model: this.model,
+      messages,
+      fetchImpl: this.fetchImpl,
+      timeoutMs: this.timeoutMs,
+    });
+    return { patch: parsePatch(extractJsonObject(content)), usage };
   }
 }

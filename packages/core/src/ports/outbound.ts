@@ -1,5 +1,6 @@
 import type { CartLineView } from "../domain/cart";
 import type { Menu } from "../domain/menu";
+import type { MenuImportImage as MenuImageInput } from "../domain/menu-import";
 import type { OrderDraft, OrderPatch } from "../domain/order";
 import type { AudioInput, TokenUsage } from "./inbound";
 
@@ -67,6 +68,30 @@ export interface TextToSpeech {
 /** Outbound port. Loads and validates a menu. */
 export interface MenuCatalog {
   get(menuId: string): Promise<Menu>;
+}
+
+export type MenuDraftHint = {
+  name?: string;
+  currency?: string;
+  notes?: string;
+};
+
+export type MenuDrafterInput = {
+  text?: string;
+  images?: MenuImageInput[];
+  hint?: MenuDraftHint;
+  /** Validation feedback from the previous attempt. The drafter returns a corrected draft. */
+  feedback?: string;
+};
+
+export type MenuDraftProposal = {
+  draft: unknown;
+  usage: TokenUsage;
+};
+
+/** Outbound port. Reads raw menu content (text or images) into an unvalidated menu draft. */
+export interface MenuDrafter {
+  draftMenu(input: MenuDrafterInput): Promise<MenuDraftProposal>;
 }
 
 export type OrderToPlace = {

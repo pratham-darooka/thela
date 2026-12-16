@@ -28,7 +28,7 @@ export type MenuItem = {
 
 export type MenuSource = {
   provider: string;
-  url: string;
+  url?: string;
   outlet?: string;
   fetchedAt: string;
   note?: string;
@@ -197,9 +197,10 @@ function parseSource(input: unknown): MenuSource | undefined {
   const source = asRecord(input, "source");
   const parsed: MenuSource = {
     provider: asString(source.provider, "source.provider"),
-    url: asString(source.url, "source.url"),
     fetchedAt: asString(source.fetchedAt, "source.fetchedAt"),
   };
+  const url = optionalString(source.url, "source.url");
+  if (url !== undefined) parsed.url = url;
   const outlet = optionalString(source.outlet, "source.outlet");
   if (outlet !== undefined) parsed.outlet = outlet;
   const note = optionalString(source.note, "source.note");

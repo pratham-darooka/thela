@@ -127,6 +127,12 @@ describe("parseMenu", () => {
     });
   });
 
+  it("accepts source metadata without a URL", () => {
+    const withSource = cloneSample();
+    withSource.source = { provider: "AI menu import", fetchedAt: "2026-12-16" };
+    expect(parseMenu(withSource).source).toEqual({ provider: "AI menu import", fetchedAt: "2026-12-16" });
+  });
+
   it("rejects source metadata without a provider or fetch date", () => {
     const bad = cloneSample();
     bad.source = { provider: "Swiggy", url: "https://www.swiggy.com/example", fetchedAt: "  " };

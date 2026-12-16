@@ -167,6 +167,49 @@ describe("one-go order text with compose mode", () => {
     expect(failed.cart.subtotalMinor).toBe(45900);
   });
 
+  it("handles destructive corrections: remove it, cancel an add-on, and reduce the quantity", async () => {
+    const { service } = makeService(sadakMenu);
+    const first = await service.start("sadak-chaap");
+    const removedLast = await service.composeText(
+      first.sessionId,
+      "full afghani chaap, chaap tikka roll with roomali, remove it",
+    );
+    expect(removedLast.status).toBe("applied");
+    expect(removedLast.cart.lines.map((line) => [line.itemId, line.quantity])).toEqual([
+      ["afghani-chaap-bestseller", 1],
+    ]);
+    expect(removedLast.cart.subtotalMinor).toBe(45900);
+
+    const second = await service.start("sadak-chaap");
+    const cancelledAddon = await service.composeText(
+      second.sessionId,
+      "2 full afghani chaap with sweet lassi, cancel the sweet lassi",
+    );
+    expect(cancelledAddon.status).toBe("applied");
+    expect(cancelledAddon.cart.lines.map((line) => [line.itemId, line.quantity, line.options.map((o) => o.id)])).toEqual([
+      ["afghani-chaap-bestseller", 2, ["afghani-chaap-bestseller--quantity--full-12pcs"]],
+    ]);
+    expect(cancelledAddon.cart.subtotalMinor).toBe(91800);
+
+    const third = await service.start("sadak-chaap");
+    const reduced = await service.composeText(third.sessionId, "2 full afghani chaap, reduce it to one");
+    expect(reduced.status).toBe("applied");
+    expect(reduced.cart.lines.map((line) => [line.itemId, line.quantity])).toEqual([["afghani-chaap-bestseller", 1]]);
+    expect(reduced.cart.subtotalMinor).toBe(45900);
+  });
+
+  it("ignores correction fillers such as actually, wait, and a lone no", async () => {
+    const { service } = makeService(sadakMenu);
+    const { sessionId } = await service.start("sadak-chaap");
+    const result = await service.composeText(
+      sessionId,
+      "actually, full afghani chaap, wait, make it two, no, make it one",
+    );
+    expect(result.status).toBe("applied");
+    expect(result.cart.lines.map((line) => [line.itemId, line.quantity])).toEqual([["afghani-chaap-bestseller", 1]]);
+    expect(result.cart.subtotalMinor).toBe(45900);
+  });
+
   it("composes a Mocha House order with two lattes and a brownie", async () => {
     const { service } = makeService();
     const { sessionId } = await service.start("mocha-house");

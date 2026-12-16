@@ -10,10 +10,11 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/thela-hq/thela.git",
+    "url": "git+https://github.com/pratham-darooka/thela.git",
     "directory": "packages/adapters"
   },
   "dependencies": {
-    "@thela/core": "0.1.0"
+    "@thela/core": "0.1.0",
+    "unpdf": "^3.1.0"
   }
 }

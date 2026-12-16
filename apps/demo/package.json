@@ -6,7 +6,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/thela-hq/thela.git",
+    "url": "git+https://github.com/pratham-darooka/thela.git",
     "directory": "apps/demo"
   },
   "scripts": {
@@ -16,6 +16,9 @@
     "typegen": "next typegen"
   },
   "dependencies": {
+    "@astryxdesign/core": "^0.7.26",
+    "@astryxdesign/theme-stone": "^0.7.26",
+    "@stylexjs/stylex": "^0.19.2",
     "@thela/adapters": "0.1.0",
     "@thela/core": "0.1.0",
     "next": "16.5.1",

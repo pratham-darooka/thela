@@ -44,10 +44,10 @@ const NUMBER_PATTERN = new RegExp(
   "g",
 );
 
-const REMOVE_START = /^(please\s+)?(remove|delete|take off|take away|drop|hold|minus)\b/;
+const REMOVE_START = /^(please\s+)?(remove|delete|cancel|take off|take away|drop|hold|minus)\b/;
 const REMOVE_INLINE = /\b(without|no|hold the|no more)\s+/;
 const ANOTHER_PATTERN = /\b(another|one more|more of the|again|second)\b/;
-const QUANTITY_CHANGE_PATTERN = /\b(make|set|change|update|put)\b/;
+const QUANTITY_CHANGE_PATTERN = /\b(make|set|change|update|put|reduce)\b/;
 const ADD_HINT_PATTERN = /\b(i'?d like|i would like|i want|i'?ll|can i|give me|get me|add|order|take|have)\b/;
 
 function escapeRegExp(value: string): string {
@@ -244,6 +244,15 @@ function handleRemove(menu: Menu, draft: OrderDraft, parsed: Parsed): OrderPatch
   if (target) return { operations: buildOptionOps(menu, target.line, target.optionIds, "remove") };
 
   if (itemMatch) throw new ModelOutputError("rule-based-parser", "item is not in the order");
+
+  // Destructive waiter phrases that do not repeat the item name: "remove it", "cancel that", "remove everything".
+  if (/\b(everything|all|the whole order|the order)\b/.test(parsed.text)) {
+    return { operations: draft.lines.map((line) => ({ op: "removeLine" as const, lineId: line.id })) };
+  }
+  if (/\b(it|that|this|last|last one|last item)\b/.test(parsed.text)) {
+    const last = draft.lines[draft.lines.length - 1];
+    if (last) return { operations: [{ op: "removeLine", lineId: last.id }] };
+  }
   throw new ModelOutputError("rule-based-parser", "could not find what to remove");
 }
 
@@ -393,7 +402,7 @@ function parseDraft(menu: Menu, draft: OrderDraft, transcript: string): OrderPat
 
 /** Chunks that start with an action word are new instructions, never add-on continuations. */
 const COMMAND_START_PATTERN =
-  /^(?:add|remove|delete|take|drop|make|set|change|update|put|another|order|give|get|i'?d|i'?ll|i would|i want|can i|please)\b/;
+  /^(?:add|remove|delete|cancel|clear|take|drop|hold|minus|without|no|make|set|change|update|reduce|put|another|order|give|get|i'?d|i'?ll|i would|i want|can i|please|actually|wait|scratch that)\b/;
 
 /** Lowercase order-pad text and turn list punctuation into "and" connectors. */
 function normalizeOrderText(text: string): string {
@@ -414,10 +423,23 @@ function partMatchesOptionOfChunk(menu: Menu, chunk: string, part: string): bool
   return optionMatchesForItem(menu, item, part).length > 0;
 }
 
+/** Filler words guests type or say when they correct an order. They carry no order meaning alone. */
+const FILLER_PREFIX = /^(?:(?:actually|wait|hold on|sorry|ok(?:ay)?|please|scratch that)\b[\s]*)+/;
+const FILLER_ONLY = /^(?:no|nope|nah|actually|wait|sorry|ok(?:ay)?|please|scratch that)$/;
+
+function cleanComposerChunk(part: string): string {
+  return part
+    .replace(FILLER_PREFIX, "")
+    .replace(/\bplease$/,"")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 /**
  * Split a full order into single-action chunks. Connectors such as "and", "plus", "then", and commas
  * start a new chunk. A bare phrase after "with" stays an add-on when it names an option of the
- * current item and carries no quantity or command of its own.
+ * current item and carries no quantity or command of its own. Correction fillers such as
+ * "actually", "wait", and a lone "no" are dropped so "make it one" or "remove it" still reads.
  */
 function splitComposerChunks(menu: Menu, text: string): string[] {
   const parts = text
@@ -425,7 +447,10 @@ function splitComposerChunks(menu: Menu, text: string): string[] {
     .map((part) => part.replace(/^(?:and|plus|also|then)\s+/, "").trim())
     .filter((part) => part.length > 0);
   const chunks: string[] = [];
-  for (const part of parts) {
+  for (const rawPart of parts) {
+    if (FILLER_ONLY.test(rawPart)) continue;
+    const part = cleanComposerChunk(rawPart);
+    if (part.length === 0 || FILLER_ONLY.test(part)) continue;
     const previous = chunks[chunks.length - 1];
     const isAddOn =
       previous !== undefined &&

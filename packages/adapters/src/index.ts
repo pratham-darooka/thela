@@ -3,6 +3,8 @@ export * from "./internal/http";
 export * from "./jev/jev-decision-model";
 export * from "./llm/llm-language-model";
 export * from "./menu-file/file-menu-catalog";
+export * from "./menu-import/llm-menu-drafter";
+export * from "./menu-import/read-menu-file";
 export * from "./order-memory/in-memory";
 export * from "./rule-based/rule-based-decision-model";
 export * from "./rule-based/rule-based-parser";
