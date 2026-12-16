@@ -177,6 +177,7 @@ Local runs use zero tokens. `npm run eval -- --mode live` runs the same cases th
 | [Adapters](docs/adapters.md) | Provider endpoints, local parser rules, live verification notes |
 | [Evals](docs/evals.md) | How to run and add eval cases |
 | [Deploy](docs/deploy.md) | Production build, Vercel, production checklist |
+| [Vision](VISION.md) | Business model, KPI catalogue, event schema plan, build sequence |
 
 ## Commands
 
@@ -197,6 +198,7 @@ Local runs use zero tokens. `npm run eval -- --mode live` runs the same cases th
 Thela is open source under the MIT License. Contributions are welcome and there is no CLA.
 
 - Read [CONTRIBUTING.md](CONTRIBUTING.md) before you open a pull request.
+- Read [VISION.md](VISION.md) for the business model and analytics direction.
 - Pick an item from [ROADMAP.md](ROADMAP.md), or open an issue with the forms.
 - Follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 - Report vulnerabilities privately through [SECURITY.md](SECURITY.md).

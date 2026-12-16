@@ -1,6 +1,6 @@
 # Roadmap
 
-This is a plan, not a promise. Priorities change when contributors and restaurants share what they need.
+This is a plan, not a promise. Priorities change when contributors and restaurants share what they need. Read [VISION.md](VISION.md) for the business model and analytics direction behind these steps.
 
 ## Now: v0.1.0
 
