@@ -135,7 +135,7 @@ Core enforces these rules:
 | Route | Purpose |
 | --- | --- |
 | `POST /api/session` | Start a session. Optional JSON body `{ "menuId": string }`. Returns the session and full menu. |
-| `POST /api/turn` | One voice or typed utterance. JSON text or multipart audio. |
+| `POST /api/turn` | One voice or typed utterance. JSON text or multipart audio. Multipart audio checks the voice quota and returns 429 with `Retry-After` when spent. |
 | `POST /api/compose` | Replace the draft from the full order pad text. |
 | `POST /api/confirm` | Place the order through the `OrderSink`. |
 | `POST /api/cancel` | Clear the draft. |

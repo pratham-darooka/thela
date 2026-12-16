@@ -16,27 +16,35 @@ export function badRequest(message: string, code = "BAD_REQUEST"): NextResponse 
   return jsonError(400, code, message);
 }
 
+/** Check an error class by name when a server bundle holds more than one copy of core. */
+export function isErrorNamed(error: unknown, name: string): error is Error {
+  return error instanceof Error && error.name === name;
+}
+
 /** Map an error to a user-safe HTTP response. Details stay in the server log. */
 export function mapError(error: unknown): NextResponse {
-  if (error instanceof SessionNotFoundError) {
+  if (error instanceof SessionNotFoundError || isErrorNamed(error, "SessionNotFoundError")) {
     return jsonError(404, "SESSION_NOT_FOUND", "Your session expired. Reload the page to start a new order.");
   }
-  if (error instanceof AdapterNotConfiguredError) {
+  if (error instanceof AdapterNotConfiguredError || isErrorNamed(error, "AdapterNotConfiguredError")) {
     return jsonError(503, "VOICE_NOT_CONFIGURED", "Voice input is not configured. Please type your order.");
   }
-  if (error instanceof ProviderError) {
-    console.error(`[thela] provider failure (${error.provider}): ${error.message}`);
+  if (error instanceof ProviderError || isErrorNamed(error, "ProviderError")) {
+    const provider = (error as Partial<ProviderError>).provider ?? "unknown";
+    console.error(`[thela] provider failure (${provider}): ${error.message}`);
     return jsonError(502, "PROVIDER_UNAVAILABLE", "A speech or model service did not respond. Please try again.");
   }
-  if (error instanceof ModelOutputError) {
-    console.error(`[thela] model output failure (${error.provider}): ${error.message}`);
+  if (error instanceof ModelOutputError || isErrorNamed(error, "ModelOutputError")) {
+    const provider = (error as Partial<ModelOutputError>).provider ?? "unknown";
+    console.error(`[thela] model output failure (${provider}): ${error.message}`);
     return jsonError(502, "MODEL_OUTPUT", "Sorry, I could not read that. Please try again.");
   }
-  if (error instanceof MenuNotFoundError) {
-    console.error(`[thela] menu not found: ${error.menuId}`);
+  if (error instanceof MenuNotFoundError || isErrorNamed(error, "MenuNotFoundError")) {
+    const menuId = (error as Partial<MenuNotFoundError>).menuId ?? "unknown";
+    console.error(`[thela] menu not found: ${menuId}`);
     return jsonError(404, "MENU_NOT_FOUND", "The menu is not available.");
   }
-  if (error instanceof MenuValidationError) {
+  if (error instanceof MenuValidationError || isErrorNamed(error, "MenuValidationError")) {
     console.error(`[thela] menu validation failure: ${error.message}`);
     return jsonError(500, "MENU_INVALID", "The menu could not be loaded.");
   }

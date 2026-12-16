@@ -30,6 +30,39 @@ The seed menu files live outside `apps/demo`, so `apps/demo/next.config.ts` trac
 - Imported menus are saved to `/tmp/thela-menus` on Vercel. The memory cache serves them for the life of the instance, but they do not persist across cold starts.
 - Serverless instances can differ between requests. For reliable imports in production, point `MENU_DIR` to a persistent writable volume or replace the menu catalog with a database adapter.
 
+## Protect the shared Sarvam key
+
+The public demo uses one Sarvam key, so voice input has two limits.
+
+1. **Edge firewall.** A Vercel Firewall custom rule named `Voice demo abuse guard` limits `POST /api/turn` prefix requests to 10 per IP in 60 seconds. Excess requests are denied before they reach the function. Hobby allows one rate limit rule. The rule is published to production.
+2. **Application quota.** The demo route `apps/demo/src/app/api/turn/route.ts` counts each multipart audio request before it reads or sends the clip. Defaults are strict:
+   - 5 clips per IP per minute
+   - 20 clips per IP per hour
+   - 40 clips across all visitors per hour
+   - 200 clips across all visitors per day
+   - 2 MB maximum clip size
+
+When a quota is spent, the route returns HTTP 429 with a `Retry-After` header and `VOICE_RATE_LIMITED`. The demo shows the wait time and suggests typing instead. Counters are keyed by a SHA-256 hash of the client IP, so raw IP addresses are not stored.
+
+Set `VOICE_RATE_LIMIT_PER_MINUTE`, `VOICE_RATE_LIMIT_PER_HOUR`, `VOICE_GLOBAL_LIMIT_PER_HOUR`, and `VOICE_GLOBAL_LIMIT_PER_DAY` to tune the application quota.
+
+The application counters live in process memory unless a shared store is set. Each server instance then has its own global quota, and per-visitor limits depend on the edge firewall and traffic shape. For a hard global cap across serverless instances, set `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` (or `KV_REST_API_URL` and `KV_REST_API_TOKEN`) from an Upstash Redis REST store. The limiter uses fixed windows in Redis and falls back to local memory if the store fails.
+
+Test a limit locally with a low quota:
+
+```bash
+VOICE_RATE_LIMIT_PER_MINUTE=2 npm run dev
+```
+
+Then send three multipart requests to `/api/turn` and check that the third returns 429 with `Retry-After`.
+
+To inspect the firewall rule from the CLI:
+
+```bash
+vercel firewall rules list --cwd apps/demo
+vercel firewall rules inspect "Voice demo abuse guard" --cwd apps/demo
+```
+
 ## Production checklist
 
 The demo is not a storefront deployment yet. Before you use Thela with real guests:

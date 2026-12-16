@@ -13,6 +13,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Thi
 - Vertical mobile walkthrough clip at `docs/media/walkthrough-vertical.mp4`.
 - Sarvam voice input on the public Vercel demo through a sensitive `SARVAM_API_KEY` variable for Production and Preview.
 - Neo-Swiss eight-column background grid and monospace micro-labels.
+- Strict voice rate limits for the shared Sarvam key: Vercel Firewall rule (10 requests per IP per minute on `/api/turn`), app quotas (5 per IP per minute, 20 per IP per hour, 40 global per hour, 200 global per day), a 2 MB clip limit, and optional Upstash Redis REST counters for serverless instances.
 
 ### Changed
 
@@ -20,6 +21,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Thi
 - Widened the order pad text inset so the placeholder and value sit clear of the border. Left inset is 24px.
 - Refreshed logos, wordmark, favicon, Open Graph image, README screenshots, and the 30-second walkthrough GIF and MP4.
 - Documented that the hosted demo has voice input on and no model keys.
+
+### Fixed
+
+- Map core errors by class name in the demo routes. Production bundles with more than one copy of core now return 404, 422, or 502 instead of a generic 500.
 
 ## [0.1.0] - 2026-12-16
 

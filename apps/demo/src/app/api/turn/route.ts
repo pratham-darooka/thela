@@ -2,9 +2,22 @@ import { NextResponse } from "next/server";
 import { serializeTurn } from "@/lib/turn-json";
 import { badRequest, mapError, readJsonObject, readSessionId } from "@/server/http";
 import { getRuntime } from "@/server/runtime";
+import { consumeVoiceQuota } from "@/server/voice-rate-limit";
 
-const MAX_AUDIO_BYTES = 5 * 1024 * 1024;
+const MAX_AUDIO_BYTES = 2 * 1024 * 1024;
 const MAX_TEXT_CHARS = 1000;
+
+function formatWait(seconds: number): string {
+  if (seconds >= 3600) {
+    const hours = Math.ceil(seconds / 3600);
+    return `${hours} ${hours === 1 ? "hour" : "hours"}`;
+  }
+  if (seconds >= 60) {
+    const minutes = Math.ceil(seconds / 60);
+    return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
+  }
+  return `${seconds} ${seconds === 1 ? "second" : "seconds"}`;
+}
 
 export async function POST(request: Request): Promise<NextResponse> {
   try {
@@ -12,6 +25,27 @@ export async function POST(request: Request): Promise<NextResponse> {
     const contentType = request.headers.get("content-type") ?? "";
 
     if (contentType.toLowerCase().startsWith("multipart/form-data")) {
+      const quota = await consumeVoiceQuota(request);
+      if (!quota.allowed) {
+        return NextResponse.json(
+          {
+            error: {
+              code: "VOICE_RATE_LIMITED",
+              message: `Voice demo limit reached. Type your order, or try again in ${formatWait(quota.retryAfterSeconds)}.`,
+            },
+          },
+          {
+            status: 429,
+            headers: {
+              "Retry-After": String(quota.retryAfterSeconds),
+              "RateLimit-Limit": String(quota.limit),
+              "RateLimit-Remaining": "0",
+              "RateLimit-Reset": String(quota.retryAfterSeconds),
+              "Cache-Control": "no-store",
+            },
+          },
+        );
+      }
       let form: FormData;
       try {
         form = await request.formData();

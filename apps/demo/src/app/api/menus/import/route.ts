@@ -9,7 +9,7 @@ import {
 } from "@thela/core";
 import { parseMenuUpload } from "@thela/adapters";
 import { NextResponse } from "next/server";
-import { badRequest, jsonError } from "@/server/http";
+import { badRequest, isErrorNamed, jsonError } from "@/server/http";
 import { createMenuDrafter, getRuntime } from "@/server/runtime";
 
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
@@ -39,16 +39,18 @@ function readField(form: FormData, key: string, maxChars: number, label: string)
 
 function mapImportError(error: unknown): NextResponse {
   if (error instanceof ImportError) return jsonError(error.problem.status, error.problem.code, error.problem.message);
-  if (error instanceof MenuValidationError) {
+  if (error instanceof MenuValidationError || isErrorNamed(error, "MenuValidationError")) {
     return jsonError(422, "MENU_REJECTED", error.message);
   }
-  if (error instanceof ModelOutputError) {
-    console.error(`[thela] menu import output failure (${error.provider}): ${error.message}`);
+  if (error instanceof ModelOutputError || isErrorNamed(error, "ModelOutputError")) {
+    const provider = (error as Partial<ModelOutputError>).provider ?? "unknown";
+    console.error(`[thela] menu import output failure (${provider}): ${error.message}`);
     const detail = error.message.length > 300 ? `${error.message.slice(0, 300)}…` : error.message;
     return jsonError(422, "IMPORT_FAILED", `The AI could not build a valid menu. ${detail}`);
   }
-  if (error instanceof ProviderError) {
-    console.error(`[thela] menu import provider failure (${error.provider}): ${error.message}`);
+  if (error instanceof ProviderError || isErrorNamed(error, "ProviderError")) {
+    const provider = (error as Partial<ProviderError>).provider ?? "unknown";
+    console.error(`[thela] menu import provider failure (${provider}): ${error.message}`);
     return jsonError(502, "PROVIDER_UNAVAILABLE", "The AI service did not respond. Check the LLM settings and try again.");
   }
   console.error("[thela] unexpected menu import error", error);

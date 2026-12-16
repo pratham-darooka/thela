@@ -6,6 +6,7 @@ export * from "./menu-file/file-menu-catalog";
 export * from "./menu-import/llm-menu-drafter";
 export * from "./menu-import/read-menu-file";
 export * from "./order-memory/in-memory";
+export * from "./rate-limit/rate-limit";
 export * from "./rule-based/rule-based-decision-model";
 export * from "./rule-based/rule-based-parser";
 export * from "./sarvam/sarvam-speech-to-text";
