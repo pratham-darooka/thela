@@ -16,8 +16,8 @@
     "typegen": "next typegen"
   },
   "dependencies": {
-    "@astryxdesign/core": "^0.7.26",
-    "@astryxdesign/theme-stone": "^0.7.26",
+    "@astryxdesign/core": "^0.7.28",
+    "@astryxdesign/theme-stone": "^0.7.28",
     "@stylexjs/stylex": "^0.19.2",
     "@thela/adapters": "0.1.0",
     "@thela/core": "0.1.0",
