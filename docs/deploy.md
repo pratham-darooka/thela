@@ -14,13 +14,25 @@ The production server listens on port 3000. Set provider keys in the server envi
 
 ## Deploy the demo to Vercel
 
-The public demo runs at [thela-phi.vercel.app](https://thela-phi.vercel.app). Voice input is on through Sarvam (`SARVAM_API_KEY` is stored as a sensitive Production and Preview variable). The intent router, order parser, spoken replies, and AI menu import are off because no other provider keys are set. Local rules handle text ordering, and Thela JSON imports stay in memory.
+The public demo runs at [thela-phi.vercel.app](https://thela-phi.vercel.app). The landing page is `/` and the full-screen kiosk is `/kiosk`. Voice input is on through Sarvam (`SARVAM_API_KEY` is stored as a sensitive Production and Preview variable). The intent router, order parser, spoken replies, and AI menu import are off because no other provider keys are set. Sarvam text to speech stays off until `SARVAM_TTS=on` is set. Local rules handle text ordering, and Thela JSON imports stay in memory.
 
 1. Import `pratham-darooka/thela` in Vercel.
 2. Set the Root Directory to `apps/demo`.
 3. Keep the npm workspace install. Vercel detects `package-lock.json` at the repository root.
-4. Add optional environment variables under Project Settings: `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`, `SARVAM_API_KEY`, `JEV_API_KEY`, `ELEVENLABS_API_KEY`, `MENU_ID`.
+4. Add optional environment variables under Project Settings: `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`, `SARVAM_API_KEY`, `SARVAM_TTS`, `SARVAM_TTS_MODEL`, `SARVAM_TTS_SPEAKER`, `SARVAM_TTS_LANGUAGE`, `JEV_API_KEY`, `ELEVENLABS_API_KEY`, `MENU_ID`.
 5. Deploy. The build command is `npm run build` in `@thela/demo`.
+
+### Deploy from the CLI
+
+The Vercel project Root Directory is `apps/demo`, so run the CLI from the repository root. Do not run it inside `apps/demo`, because the CLI would upload that folder as the root and Vercel would look for a nested `apps/demo` again.
+
+```bash
+vercel deploy --prod --yes --project thela --scope envwomen1
+```
+
+Then open `https://thela-phi.vercel.app` and check the title, the order flow on `/kiosk`, and `/opengraph-image.png`. A failed deployment on the production target does not move the alias.
+
+Automatic Git deployments are not active for this project. After a push to `main`, run the command above and verify the alias.
 
 The seed menu files live outside `apps/demo`, so `apps/demo/next.config.ts` traces them into the server bundle for the page and API routes.
 
