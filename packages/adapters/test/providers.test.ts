@@ -16,6 +16,7 @@ import {
   JevDecisionModel,
   LlmLanguageModel,
   SarvamSpeechToText,
+  SarvamTextToSpeech,
   type FetchLike,
 } from "../src";
 
@@ -193,16 +194,106 @@ describe("LlmLanguageModel", () => {
     }
   });
 
+  it("parses notes and a clarification with candidates", async () => {
+    const content = JSON.stringify({
+      operations: [
+        { op: "addLine", itemId: "hot-latte", quantity: 1, optionIds: ["large"], note: "extra hot" },
+        { op: "setNote", lineId: "line-2", note: "less sugar" },
+      ],
+      clarification: {
+        message: "Added Hot Latte. Which coffee did you mean?",
+        reason: "AMBIGUOUS_ITEM",
+        sourceText: "coffee",
+        candidates: [
+          { id: "cold-brew", label: "Cold Brew", phrase: "Cold Brew" },
+          { id: "filter-coffee", label: "Filter Coffee", phrase: "Filter Coffee" },
+        ],
+      },
+    });
+    const llm = new LlmLanguageModel({ ...config, fetchImpl: fakeFetch(() => jsonResponse({ choices: [{ message: { content } }] })).fetchImpl });
+    const result = await llm.proposePatch({ transcript: "a large hot latte and a coffee", menu: await sampleMenu(), draft: { lines: [], nextLineNumber: 1 } });
+    expect(result.patch.operations).toEqual([
+      { op: "addLine", itemId: "hot-latte", quantity: 1, optionIds: ["large"], note: "extra hot" },
+      { op: "setNote", lineId: "line-2", note: "less sugar" },
+    ]);
+    expect(result.clarification).toEqual({
+      message: "Added Hot Latte. Which coffee did you mean?",
+      reason: "AMBIGUOUS_ITEM",
+      sourceText: "coffee",
+      candidates: [
+        { id: "cold-brew", label: "Cold Brew", phrase: "Cold Brew" },
+        { id: "filter-coffee", label: "Filter Coffee", phrase: "Filter Coffee" },
+      ],
+    });
+  });
+
+  it("retries once on a malformed reply and keeps total usage", async () => {
+    const replies = [
+      jsonResponse({ choices: [{ message: { content: "I cannot help with that" } }], usage: { prompt_tokens: 100, completion_tokens: 5 } }),
+      jsonResponse({
+        choices: [{ message: { content: '{"operations":[{"op":"removeLine","lineId":"line-1"}]}' } }],
+        usage: { prompt_tokens: 140, completion_tokens: 12 },
+      }),
+    ];
+    const { fetchImpl, calls } = fakeFetch(() => replies.shift() ?? jsonResponse({}, 500));
+    const llm = new LlmLanguageModel({ ...config, fetchImpl });
+    const result = await llm.proposePatch({ transcript: "remove it", menu: await sampleMenu(), draft: { lines: [], nextLineNumber: 1 } });
+    expect(result.patch.operations).toEqual([{ op: "removeLine", lineId: "line-1" }]);
+    expect(result.usage).toEqual({ inputTokens: 240, outputTokens: 17 });
+    expect(calls).toHaveLength(2);
+    const second = JSON.parse(String(calls[1]?.init?.body)) as { messages: Array<{ role: string; content: string }> };
+    expect(second.messages.some((message) => message.role === "assistant")).toBe(true);
+    expect(second.messages[second.messages.length - 1]?.content).toContain("rejected");
+  });
+
+  it("sends feedback from a rejected patch and shortlists large menus", async () => {
+    const { fetchImpl, calls } = fakeFetch(() =>
+      jsonResponse({ choices: [{ message: { content: '{"operations":[]}' } }] }),
+    );
+    const base = await sampleMenu();
+    const items = Array.from({ length: 130 }, (_, index) => ({
+      id: index === 0 ? "paneer-tikka" : `filler-${index}`,
+      name: index === 0 ? "Paneer Tikka" : `Filler Dish ${index}`,
+      category: "Mains",
+      priceMinor: 20000 + index,
+      available: true,
+      optionGroupIds: [],
+    }));
+    const large = { ...base, items };
+    const llm = new LlmLanguageModel({ ...config, fetchImpl });
+    await llm.proposePatch({
+      transcript: "one paneer tikka",
+      menu: large,
+      draft: { lines: [], nextLineNumber: 1 },
+      feedback: "The previous patch was rejected with UNKNOWN_ITEM: Unknown menu item \"pizza\".",
+    });
+    const body = JSON.parse(String(calls[0]?.init?.body)) as { messages: Array<{ role: string; content: string }> };
+    const user = JSON.parse(body.messages[1]?.content ?? "{}") as {
+      feedback?: string;
+      menu: { shortlisted?: boolean; items: Array<{ id: string }>; menuItems: number };
+    };
+    expect(user.feedback).toContain("UNKNOWN_ITEM");
+    expect(user.menu.shortlisted).toBe(true);
+    expect(user.menu.menuItems).toBe(130);
+    expect(user.menu.items.length).toBeLessThan(130);
+    expect(user.menu.items[0]?.id).toBe("paneer-tikka");
+  });
+
   it("throws ModelOutputError for malformed patches", async () => {
     const contents = [
       "I cannot help with that",
       '{"operations":"none"}',
       '{"operations":[{"op":"addLine","itemId":"hot-latte"}]}',
       '{"operations":[{"op":"setPrice","lineId":"line-1"}]}',
+      '{"operations":[],"clarification":{"message":""}}',
+      '{"operations":[],"clarification":{"message":"Which?","reason":"MADE_UP"}}',
+      '{"operations":[],"clarification":{"message":"Which?","candidates":[{"id":"x"}]}}',
     ];
     for (const content of contents) {
-      const llm = new LlmLanguageModel({ ...config, fetchImpl: fakeFetch(() => jsonResponse({ choices: [{ message: { content } }] })).fetchImpl });
+      const { fetchImpl, calls } = fakeFetch(() => jsonResponse({ choices: [{ message: { content } }] }));
+      const llm = new LlmLanguageModel({ ...config, fetchImpl });
       await expect(llm.proposePatch({ transcript: "x", menu: await sampleMenu(), draft: { lines: [], nextLineNumber: 1 } })).rejects.toBeInstanceOf(ModelOutputError);
+      expect(calls).toHaveLength(2);
     }
   });
 
@@ -238,6 +329,70 @@ describe("ElevenLabsTextToSpeech", () => {
     expect((error as ProviderError).status).toBe(401);
     const empty = new ElevenLabsTextToSpeech({ apiKey: "k", voiceId: "v", fetchImpl: fakeFetch(() => new Response(new Uint8Array(), { status: 200 })).fetchImpl });
     await expect(empty.synthesize("hi")).rejects.toThrow(/no audio/);
+  });
+});
+
+describe("SarvamTextToSpeech", () => {
+  it("posts text and decodes the base64 audio with the same subscription key header", async () => {
+    const audio = new Uint8Array([1, 2, 3, 4]);
+    const { fetchImpl, calls } = fakeFetch(() => jsonResponse({ audios: [Buffer.from(audio).toString("base64")] }));
+    const tts = new SarvamTextToSpeech({ apiKey: "sar-key", fetchImpl });
+    const result = await tts.synthesize("Added Afghani Chaap.");
+    expect(result.mimeType).toBe("audio/wav");
+    expect(Array.from(result.bytes)).toEqual([1, 2, 3, 4]);
+    const call = calls[0]!;
+    expect(call.url).toBe("https://api.sarvam.ai/text-to-speech");
+    expect(call.init?.method).toBe("POST");
+    const headers = call.init?.headers as Record<string, string>;
+    expect(headers["api-subscription-key"]).toBe("sar-key");
+    expect(headers["Content-Type"]).toBe("application/json");
+    expect(JSON.parse(String(call.init?.body))).toEqual({
+      text: "Added Afghani Chaap.",
+      language_code: "en-IN",
+      model: "bulbul:v4-flash",
+      speaker: "shubh_enhi_ads",
+      output_audio_codec: "wav",
+    });
+  });
+
+  it("uses a v3 speaker for bulbul:v3 and returns mp3 when asked", async () => {
+    const audio = Buffer.from([9, 8]).toString("base64");
+    const { fetchImpl, calls } = fakeFetch(() => jsonResponse({ audios: [audio] }));
+    const tts = new SarvamTextToSpeech({ apiKey: "k", model: "bulbul:v3", outputCodec: "mp3", fetchImpl });
+    const result = await tts.synthesize("Thank you.");
+    expect(result.mimeType).toBe("audio/mpeg");
+    const body = JSON.parse(String(calls[0]?.init?.body)) as Record<string, string>;
+    expect(body.model).toBe("bulbul:v3");
+    expect(body.speaker).toBe("shubh");
+    expect(body.output_audio_codec).toBe("mp3");
+  });
+
+  it("throws ProviderError on non-ok responses, missing audio, empty text, and network failure", async () => {
+    const failed = new SarvamTextToSpeech({ apiKey: "k", fetchImpl: fakeFetch(() => jsonResponse({ detail: "quota exceeded" }, 401)).fetchImpl });
+    const error = await failed.synthesize("hi").catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(ProviderError);
+    expect((error as ProviderError).status).toBe(401);
+    expect((error as Error).message).not.toContain("k");
+
+    const missing = new SarvamTextToSpeech({ apiKey: "k", fetchImpl: fakeFetch(() => jsonResponse({ request_id: "r" })).fetchImpl });
+    await expect(missing.synthesize("hi")).rejects.toThrow(/no audio/);
+
+    const empty = new SarvamTextToSpeech({ apiKey: "k", fetchImpl: fakeFetch(() => jsonResponse({ audios: [""] })).fetchImpl });
+    await expect(empty.synthesize("   ")).rejects.toThrow(/empty/);
+
+    const long = new SarvamTextToSpeech({ apiKey: "k", fetchImpl: fakeFetch(() => jsonResponse({ audios: ["AA=="] })).fetchImpl });
+    await expect(long.synthesize("a".repeat(2501))).rejects.toThrow(/2500 characters/);
+
+    const badBase64 = new SarvamTextToSpeech({ apiKey: "k", fetchImpl: fakeFetch(() => jsonResponse({ audios: ["not base64!!"] })).fetchImpl });
+    await expect(badBase64.synthesize("hi")).rejects.toThrow(/valid base64/);
+
+    const down = new SarvamTextToSpeech({
+      apiKey: "k",
+      fetchImpl: async () => {
+        throw new Error("socket closed");
+      },
+    });
+    await expect(down.synthesize("hi")).rejects.toThrow(/request failed/);
   });
 });
 

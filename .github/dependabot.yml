@@ -7,10 +7,13 @@ updates:
       day: monday
     open-pull-requests-limit: 5
     groups:
-      astryx:
+      ui:
         patterns:
-          - "@astryxdesign/*"
-          - "@stylexjs/*"
+          - "@radix-ui/*"
+          - motion
+          - lucide-react
+          - three
+          - "@react-three/*"
       next:
         patterns:
           - next
@@ -26,8 +29,6 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
-      - dependency-name: "@astryxdesign/*"
-        update-types: ["version-update:semver-minor"]
   - package-ecosystem: github-actions
     directory: /
     schedule:

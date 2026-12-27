@@ -15,7 +15,7 @@ npm run dev
 
 Open http://localhost:3000. The demo works without API keys. The local rule-based router and parser handle every order. Add keys later in `apps/demo/.env.local` when you want live providers.
 
-Read [AGENTS.md](AGENTS.md) before you change the demo UI. It lists the Astryx design system rules that the CLI installs.
+Read [AGENTS.md](AGENTS.md) before you change the demo UI. It lists the Night Counter design rules.
 
 ## Commands
 
@@ -63,14 +63,14 @@ Do not commit private menus, customer data, or provider keys. `data/` is ignored
 
 ## Demo UI
 
-The demo uses the [Astryx](https://astryx.atmeta.com) design system with a custom theme named Thela.
+The demo uses the Night Counter design system: a street-cart counter at night, a black canvas, warm paper slips, and one marigold accent.
 
-- Theme tokens live in `apps/demo/src/themes/thela/thelaTheme.ts`. Change color, radius, or type tokens there. Do not add raw colors in components.
-- After a theme edit, rebuild the theme files: `npm run astryx -- theme build apps/demo/src/themes/thela/thelaTheme.ts`.
-- Do not edit the generated `thela.js`, `thela.css`, and `.d.ts` files by hand.
-- Use Astryx components for buttons, fields, dialogs, drawers, banners, and type. Use theme tokens for spacing and color.
-- Keep the kiosk to one order pad and one order preview. Do not turn it into a chat transcript.
-- Check the UI at 1440px and 390px widths, in light and dark mode, with a keyboard and the console open.
+- Design tokens live in `apps/demo/src/app/globals.css`. Fonts load in `apps/demo/src/app/layout.tsx`. Change color, type, or radius tokens there. Do not add raw colors in components.
+- Primitives live in `apps/demo/src/components/ui` and follow the shadcn/ui pattern on Radix. Motion drives animation, and `lucide-react` supplies icons.
+- Marigold is a fill and signal color. Never use it as text on paper. On paper, accent text uses `--accent-ink`.
+- Keep the kiosk to one order pad and one paper slip. Do not turn it into a chat transcript.
+- Keep the landing slip and the proof numbers in sync with the active menu and the test suites.
+- Check the UI at 1440px and 390px widths, in night and day themes, with a keyboard and the console open.
 - Respect `prefers-reduced-motion`.
 
 ## Add a provider or POS adapter

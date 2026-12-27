@@ -15,11 +15,11 @@ describe("Sadak Chaap evals", () => {
     const utterances = await loadUtterances(sadakPath);
     const report = await runEvals({ mode: "local", utterances, adapters: localAdapters(menuDir) });
     expect(report.menuId).toBe("sadak-chaap");
-    expect(report.totalCases).toBeGreaterThanOrEqual(6);
+    expect(report.totalCases).toBeGreaterThanOrEqual(12);
     expect(report.passedCases).toBe(report.totalCases);
     expect(report.cartExactMatchRate).toBe(1);
-    expect(report.clarifiedTurns).toBe(2);
-    expect(report.totalTurns).toBeGreaterThan(10);
+    expect(report.clarifiedTurns).toBe(4);
+    expect(report.totalTurns).toBeGreaterThan(20);
     for (const outcome of report.cases) {
       expect(outcome.problems, `${outcome.id}: ${outcome.problems.join(" | ")}`).toEqual([]);
     }
@@ -32,11 +32,11 @@ describe("local evals", () => {
     const report = await runEvals({ mode: "local", utterances, adapters: localAdapters(menuDir) });
     expect(report.mode).toBe("local");
     expect(report.menuId).toBe("mocha-house");
-    expect(report.totalCases).toBeGreaterThanOrEqual(10);
+    expect(report.totalCases).toBeGreaterThanOrEqual(14);
     expect(report.passedCases).toBe(report.totalCases);
     expect(report.cartExactMatchRate).toBe(1);
     expect(report.totalTurns).toBeGreaterThan(0);
-    expect(report.clarifiedTurns).toBe(2);
+    expect(report.clarifiedTurns).toBe(3);
     expect(report.clarificationRate).toBeCloseTo(report.clarifiedTurns / report.totalTurns);
     expect(report.p95LatencyMs).toBeGreaterThanOrEqual(report.p50LatencyMs);
     expect(report.usage).toEqual({ inputTokens: 0, outputTokens: 0 });

@@ -13,7 +13,9 @@
             {
               "itemId": "afghani-chaap-bestseller",
               "quantity": 1,
-              "optionIds": ["afghani-chaap-bestseller--quantity--half-6pcs"]
+              "optionIds": [
+                "afghani-chaap-bestseller--quantity--half-6pcs"
+              ]
             }
           ],
           "subtotalMinor": 25900
@@ -26,7 +28,9 @@
             {
               "itemId": "afghani-chaap-bestseller",
               "quantity": 1,
-              "optionIds": ["afghani-chaap-bestseller--quantity--full-12pcs"]
+              "optionIds": [
+                "afghani-chaap-bestseller--quantity--full-12pcs"
+              ]
             }
           ],
           "subtotalMinor": 45900
@@ -39,13 +43,17 @@
             {
               "itemId": "afghani-chaap-bestseller",
               "quantity": 2,
-              "optionIds": ["afghani-chaap-bestseller--quantity--full-12pcs"]
+              "optionIds": [
+                "afghani-chaap-bestseller--quantity--full-12pcs"
+              ]
             }
           ],
           "subtotalMinor": 91800
         }
       ],
-      "confirm": { "totalMinor": 91800 }
+      "confirm": {
+        "totalMinor": 91800
+      }
     },
     {
       "id": "terse-full-chaap",
@@ -59,7 +67,9 @@
             {
               "itemId": "afghani-chaap-bestseller",
               "quantity": 1,
-              "optionIds": ["afghani-chaap-bestseller--quantity--full-12pcs"]
+              "optionIds": [
+                "afghani-chaap-bestseller--quantity--full-12pcs"
+              ]
             }
           ],
           "subtotalMinor": 45900
@@ -78,7 +88,9 @@
             {
               "itemId": "chaap-tikka-roll",
               "quantity": 1,
-              "optionIds": ["chaap-tikka-roll--choice-of-roll--roomali"]
+              "optionIds": [
+                "chaap-tikka-roll--choice-of-roll--roomali"
+              ]
             }
           ],
           "subtotalMinor": 30900
@@ -91,9 +103,15 @@
             {
               "itemId": "chaap-tikka-roll",
               "quantity": 1,
-              "optionIds": ["chaap-tikka-roll--choice-of-roll--roomali"]
+              "optionIds": [
+                "chaap-tikka-roll--choice-of-roll--roomali"
+              ]
             },
-            { "itemId": "sweet-lassi", "quantity": 1, "optionIds": [] }
+            {
+              "itemId": "sweet-lassi",
+              "quantity": 1,
+              "optionIds": []
+            }
           ],
           "subtotalMinor": 46800
         },
@@ -105,7 +123,9 @@
             {
               "itemId": "chaap-tikka-roll",
               "quantity": 1,
-              "optionIds": ["chaap-tikka-roll--choice-of-roll--roomali"]
+              "optionIds": [
+                "chaap-tikka-roll--choice-of-roll--roomali"
+              ]
             }
           ],
           "subtotalMinor": 30900
@@ -140,7 +160,9 @@
             {
               "itemId": "paneer-makhani-biryani-chefs-special",
               "quantity": 1,
-              "optionIds": ["paneer-makhani-biryani-chefs-special--beverages--sweet-lassi-300-ml"]
+              "optionIds": [
+                "paneer-makhani-biryani-chefs-special--beverages--sweet-lassi-300-ml"
+              ]
             }
           ],
           "subtotalMinor": 60800
@@ -251,14 +273,235 @@
       ]
     },
     {
-      "id": "two-items-clarified",
-      "description": "Two separate items in one sentence get a clarification from the local parser.",
+      "id": "two-items-applied",
+      "description": "Two separate items in one spoken sentence apply in order.",
       "turns": [
         {
           "say": "I'll take a chaap tikka roll and a sweet lassi",
+          "status": "applied",
+          "intent": "ADD_ITEM",
+          "cart": [
+            {
+              "itemId": "chaap-tikka-roll",
+              "quantity": 1,
+              "optionIds": []
+            },
+            {
+              "itemId": "sweet-lassi",
+              "quantity": 1,
+              "optionIds": []
+            }
+          ],
+          "subtotalMinor": 44800
+        }
+      ],
+      "confirm": {
+        "totalMinor": 44800
+      }
+    },
+    {
+      "id": "typo-and-hinglish",
+      "description": "A small spelling error and Hinglish numbers resolve like plain English.",
+      "turns": [
+        {
+          "say": "do full afghani chap",
+          "status": "applied",
+          "intent": "ADD_ITEM",
+          "cart": [
+            {
+              "itemId": "afghani-chaap-bestseller",
+              "quantity": 2,
+              "optionIds": [
+                "afghani-chaap-bestseller--quantity--full-12pcs"
+              ]
+            }
+          ],
+          "subtotalMinor": 91800
+        },
+        {
+          "say": "ek sweet lassi",
+          "status": "applied",
+          "intent": "ADD_ITEM",
+          "cart": [
+            {
+              "itemId": "afghani-chaap-bestseller",
+              "quantity": 2,
+              "optionIds": [
+                "afghani-chaap-bestseller--quantity--full-12pcs"
+              ]
+            },
+            {
+              "itemId": "sweet-lassi",
+              "quantity": 1,
+              "optionIds": []
+            }
+          ],
+          "subtotalMinor": 107700
+        },
+        {
+          "say": "remove one sweet lassi",
+          "status": "applied",
+          "intent": "REMOVE_ITEM",
+          "cart": [
+            {
+              "itemId": "afghani-chaap-bestseller",
+              "quantity": 2,
+              "optionIds": [
+                "afghani-chaap-bestseller--quantity--full-12pcs"
+              ]
+            }
+          ],
+          "subtotalMinor": 91800
+        }
+      ],
+      "confirm": {
+        "totalMinor": 91800
+      }
+    },
+    {
+      "id": "ambiguous-lassi",
+      "description": "A short name that fits two dishes asks the guest to pick, then applies the pick.",
+      "turns": [
+        {
+          "say": "I'd like a lassi",
           "status": "clarified",
           "cart": [],
-          "subtotalMinor": 0
+          "subtotalMinor": 0,
+          "clarification": {
+            "reason": "AMBIGUOUS_ITEM",
+            "sourceText": "lassi",
+            "candidateItemIds": [
+              "mango-lassi",
+              "sweet-lassi"
+            ],
+            "partial": false
+          }
+        },
+        {
+          "say": "Mango Lassi",
+          "status": "applied",
+          "intent": "ADD_ITEM",
+          "cart": [
+            {
+              "itemId": "mango-lassi",
+              "quantity": 1,
+              "optionIds": []
+            }
+          ],
+          "subtotalMinor": 15900
+        }
+      ],
+      "confirm": {
+        "totalMinor": 15900
+      }
+    },
+    {
+      "id": "partial-order-unknown-drink",
+      "description": "A clear item applies while an unknown drink gets a targeted question.",
+      "turns": [
+        {
+          "say": "one full afghani chaap and a pepsi",
+          "status": "clarified",
+          "cart": [
+            {
+              "itemId": "afghani-chaap-bestseller",
+              "quantity": 1,
+              "optionIds": [
+                "afghani-chaap-bestseller--quantity--full-12pcs"
+              ]
+            }
+          ],
+          "subtotalMinor": 45900,
+          "clarification": {
+            "reason": "UNKNOWN_ITEM",
+            "sourceText": "pepsi",
+            "candidateItemIds": [],
+            "partial": true
+          }
+        },
+        {
+          "say": "Make it two",
+          "status": "applied",
+          "intent": "MODIFY_ITEM",
+          "cart": [
+            {
+              "itemId": "afghani-chaap-bestseller",
+              "quantity": 2,
+              "optionIds": [
+                "afghani-chaap-bestseller--quantity--full-12pcs"
+              ]
+            }
+          ],
+          "subtotalMinor": 91800
+        }
+      ]
+    },
+    {
+      "id": "coke-ambiguity-resolved",
+      "description": "A short cola name offers both cola dishes as tappable candidates.",
+      "turns": [
+        {
+          "say": "a coke",
+          "status": "clarified",
+          "cart": [],
+          "subtotalMinor": 0,
+          "clarification": {
+            "reason": "AMBIGUOUS_ITEM",
+            "sourceText": "coke",
+            "candidateItemIds": [
+              "coke-can-330ml",
+              "diet-coke-330ml"
+            ],
+            "partial": false
+          }
+        },
+        {
+          "say": "Coke Can",
+          "status": "applied",
+          "intent": "ADD_ITEM",
+          "cart": [
+            {
+              "itemId": "coke-can-330ml",
+              "quantity": 1,
+              "optionIds": []
+            }
+          ],
+          "subtotalMinor": 7000
+        }
+      ]
+    },
+    {
+      "id": "remove-one-lowers-quantity",
+      "description": "Removing one of several keeps the line and lowers its quantity.",
+      "turns": [
+        {
+          "say": "2 full afghani chaap",
+          "status": "applied",
+          "cart": [
+            {
+              "itemId": "afghani-chaap-bestseller",
+              "quantity": 2,
+              "optionIds": [
+                "afghani-chaap-bestseller--quantity--full-12pcs"
+              ]
+            }
+          ],
+          "subtotalMinor": 91800
+        },
+        {
+          "say": "remove one afghani chaap",
+          "status": "applied",
+          "intent": "REMOVE_ITEM",
+          "cart": [
+            {
+              "itemId": "afghani-chaap-bestseller",
+              "quantity": 1,
+              "optionIds": [
+                "afghani-chaap-bestseller--quantity--full-12pcs"
+              ]
+            }
+          ],
+          "subtotalMinor": 45900
         }
       ]
     }

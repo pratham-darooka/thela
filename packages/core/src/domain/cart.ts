@@ -16,6 +16,8 @@ export type CartLineView = {
   options: CartOptionView[];
   unitPriceMinor: number;
   lineTotalMinor: number;
+  /** Optional kitchen note, such as "extra spicy". It never changes the price. */
+  note?: string;
 };
 
 export type CartView = {
@@ -48,7 +50,7 @@ export function emptyCart(currency: string): CartView {
 
 export function buildCartView(
   menu: Menu,
-  draft: { lines: Array<{ id: string; itemId: string; quantity: number; optionIds: string[] }> },
+  draft: { lines: Array<{ id: string; itemId: string; quantity: number; optionIds: string[]; note?: string }> },
 ): CartView {
   let itemCount = 0;
   let subtotalMinor = 0;
@@ -83,7 +85,16 @@ export function buildCartView(
     itemCount += line.quantity;
     subtotalMinor += lineTotalMinor;
 
-    return { id: line.id, itemId: item.id, name: item.name, quantity: line.quantity, options, unitPriceMinor, lineTotalMinor };
+    return {
+      id: line.id,
+      itemId: item.id,
+      name: item.name,
+      quantity: line.quantity,
+      options,
+      unitPriceMinor,
+      lineTotalMinor,
+      ...(line.note ? { note: line.note } : {}),
+    };
   });
 
   return { lines, itemCount, subtotalMinor, currency: menu.currency };

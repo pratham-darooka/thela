@@ -16,7 +16,7 @@ import {
   RuleBasedDecisionModel,
   RuleBasedLanguageModel,
 } from "@thela/adapters";
-import type { CaseOutcome, EvalCase, EvalReport, ExpectedLine, TurnOutcome, UtteranceFile } from "./types";
+import type { CaseOutcome, EvalCase, EvalClarification, EvalReport, ExpectedLine, TurnOutcome, UtteranceFile } from "./types";
 
 export type ResolvedAdapters = {
   menus: MenuCatalog;
@@ -53,6 +53,31 @@ function formatActual(lines: CartLineView[]): string {
   return lines
     .map((line) => `${line.itemId} x${line.quantity} [${line.options.map((option) => option.id).join(", ")}]`)
     .join("; ");
+}
+
+function clarificationProblems(expected: EvalClarification, actual: TurnResult["clarification"]): string[] {
+  const problems: string[] = [];
+  if (!actual) {
+    problems.push("expected a structured clarification, got none");
+    return problems;
+  }
+  if (expected.reason && actual.reason !== expected.reason) {
+    problems.push(`expected clarification reason ${expected.reason}, got ${actual.reason}`);
+  }
+  if (expected.sourceText !== undefined && actual.sourceText !== expected.sourceText) {
+    problems.push(`expected clarification source "${expected.sourceText}", got "${actual.sourceText ?? ""}"`);
+  }
+  if (expected.partial !== undefined && Boolean(actual.partial) !== expected.partial) {
+    problems.push(`expected partial=${expected.partial}, got ${Boolean(actual.partial)}`);
+  }
+  if (expected.candidateItemIds) {
+    const expectedIds = [...expected.candidateItemIds].sort();
+    const actualIds = actual.candidates.map((candidate) => candidate.id).sort();
+    if (JSON.stringify(expectedIds) !== JSON.stringify(actualIds)) {
+      problems.push(`expected candidates [${expectedIds.join(", ")}], got [${actualIds.join(", ")}]`);
+    }
+  }
+  return problems;
 }
 
 function percentile(values: number[], fraction: number): number {
@@ -95,13 +120,25 @@ async function runCase(caseData: EvalCase, menuId: string, adapters: ResolvedAda
       const intentMatched = turn.intent === undefined || result.intent === turn.intent;
       const subtotalMatched = result.cart.subtotalMinor === turn.subtotalMinor;
       const cartMatched = linesEqual(result.cart.lines, turn.cart);
-      turns.push({ say: turn.say, expectedStatus: turn.status, actualStatus: result.status, statusMatched, cartMatched });
+      const clarificationChecks = turn.clarification
+        ? clarificationProblems(turn.clarification, result.clarification)
+        : [];
+      const clarificationMatched = clarificationChecks.length === 0;
+      turns.push({
+        say: turn.say,
+        expectedStatus: turn.status,
+        actualStatus: result.status,
+        statusMatched,
+        cartMatched,
+        ...(turn.clarification ? { clarificationMatched } : {}),
+      });
       if (!statusMatched) problems.push(`"${turn.say}": expected status ${turn.status}, got ${result.status}`);
       if (!intentMatched) problems.push(`"${turn.say}": expected intent ${turn.intent}, got ${result.intent}`);
       if (!subtotalMatched) problems.push(`"${turn.say}": expected subtotal ${turn.subtotalMinor}, got ${result.cart.subtotalMinor}`);
       if (!cartMatched) {
         problems.push(`"${turn.say}": expected cart ${formatExpected(turn.cart)}, got ${formatActual(result.cart.lines)}`);
       }
+      for (const check of clarificationChecks) problems.push(`"${turn.say}": ${check}`);
       lastExpectedLines = turn.cart;
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

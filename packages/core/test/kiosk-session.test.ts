@@ -67,12 +67,13 @@ class FakeDecision implements DecisionModel {
 
 class FakeLanguage implements LanguageModel {
   readonly calls: ProposePatchInput[] = [];
-  constructor(private readonly responses: Array<OrderPatch | Error>) {}
+  constructor(private readonly responses: Array<OrderPatch | ProposedPatch | Error>) {}
   async proposePatch(input: ProposePatchInput): Promise<ProposedPatch> {
     this.calls.push(input);
     const next = this.responses.shift();
     if (next === undefined) throw new Error("No fake patch queued");
     if (next instanceof Error) throw next;
+    if ("patch" in next) return next;
     return { patch: next, usage: { inputTokens: 40, outputTokens: 8 } };
   }
 }
@@ -106,7 +107,7 @@ class FakeTts implements TextToSpeech {
 
 type SetupOptions = {
   intents?: Array<string | Error>;
-  patches?: Array<OrderPatch | Error>;
+  patches?: Array<OrderPatch | ProposedPatch | Error>;
   stt?: SpeechToText;
   tts?: TextToSpeech;
 };
@@ -185,10 +186,13 @@ describe("KioskSessionService.submitText", () => {
     expect(store.sessions.get(sessionId)?.draft.lines).toEqual([]);
   });
 
-  it("returns a clarification when the patch breaks a menu rule", async () => {
-    const { service, sessionId, store, orders } = await setup({
+  it("returns a clarification when the patch breaks a menu rule, after one retry with feedback", async () => {
+    const { service, sessionId, store, orders, language } = await setup({
       intents: ["ADD_ITEM"],
-      patches: [{ operations: [{ op: "addLine", itemId: "pizza", quantity: 1, optionIds: [] }] }],
+      patches: [
+        { operations: [{ op: "addLine", itemId: "pizza", quantity: 1, optionIds: [] }] },
+        { operations: [{ op: "addLine", itemId: "pizza", quantity: 1, optionIds: [] }] },
+      ],
     });
     const result = await service.submitText(sessionId, "a pizza");
     expect(result.status).toBe("clarified");
@@ -196,6 +200,80 @@ describe("KioskSessionService.submitText", () => {
     expect(result.cart.lines).toEqual([]);
     expect(store.sessions.get(sessionId)?.draft.lines).toEqual([]);
     expect(orders.placed).toHaveLength(0);
+    expect(language.calls).toHaveLength(2);
+    expect(language.calls[1]?.feedback).toContain("UNKNOWN_ITEM");
+  });
+
+  it("applies a corrected patch from the retry round", async () => {
+    const { service, sessionId, language } = await setup({
+      intents: ["ADD_ITEM"],
+      patches: [
+        { operations: [{ op: "addLine", itemId: "pizza", quantity: 1, optionIds: [] }] },
+        ADD_BROWNIE,
+      ],
+    });
+    const result = await service.submitText(sessionId, "a brownie");
+    expect(result.status).toBe("applied");
+    expect(result.cart.lines.map((line) => line.itemId)).toEqual(["chocolate-brownie"]);
+    expect(language.calls[1]?.feedback).toContain("pizza");
+  });
+
+  it("returns structured clarification candidates and leaves the draft unchanged", async () => {
+    const { service, sessionId, store } = await setup({
+      intents: ["ADD_ITEM"],
+      patches: [
+        {
+          patch: { operations: [] },
+          usage: { inputTokens: 20, outputTokens: 5 },
+          clarification: {
+            message: "Did you mean Hot Latte or Iced Latte?",
+            reason: "AMBIGUOUS_ITEM",
+            sourceText: "latte",
+            candidates: [
+              { id: "hot-latte", label: "Hot Latte", phrase: "Hot Latte" },
+              { id: "iced-latte", label: "Iced Latte", phrase: "Iced Latte" },
+            ],
+          },
+        },
+      ],
+    });
+    const result = await service.submitText(sessionId, "a latte");
+    expect(result.status).toBe("clarified");
+    expect(result.replyText).toBe("Did you mean Hot Latte or Iced Latte?");
+    expect(result.cart.lines).toEqual([]);
+    expect(result.clarification).toEqual({
+      reason: "AMBIGUOUS_ITEM",
+      sourceText: "latte",
+      candidates: [
+        { id: "hot-latte", label: "Hot Latte", phrase: "Hot Latte" },
+        { id: "iced-latte", label: "Iced Latte", phrase: "Iced Latte" },
+      ],
+    });
+    expect(store.sessions.get(sessionId)?.draft.lines).toEqual([]);
+  });
+
+  it("applies the clear part of a request and asks about the rest", async () => {
+    const { service, sessionId, store } = await setup({
+      patches: [
+        {
+          patch: ADD_LATTE,
+          usage: { inputTokens: 30, outputTokens: 9 },
+          clarification: {
+            message: "Added Hot Latte. Did you mean Mocha or Hot Chocolate?",
+            reason: "AMBIGUOUS_ITEM",
+            sourceText: "mocha",
+            candidates: [{ id: "mocha", label: "Cafe Mocha", phrase: "Cafe Mocha" }],
+          },
+        },
+      ],
+    });
+    const result = await service.composeText(sessionId, "a latte and a mocha");
+    expect(result.status).toBe("clarified");
+    expect(result.replyText).toBe("Added Hot Latte. Did you mean Mocha or Hot Chocolate?");
+    expect(result.cart.lines.map((line) => line.itemId)).toEqual(["hot-latte"]);
+    expect(result.clarification?.partial).toBe(true);
+    expect(result.clarification?.candidates[0]?.id).toBe("mocha");
+    expect(store.sessions.get(sessionId)?.draft.lines.map((line) => line.itemId)).toEqual(["hot-latte"]);
   });
 
   it("hands questions to the OTHER reply without calling the language model", async () => {
@@ -406,7 +484,11 @@ describe("KioskSessionService.composeText", () => {
 
   it("returns a clarification for an empty patch or a menu rule error", async () => {
     const { service, sessionId, store, language } = await setup({
-      patches: [{ operations: [] }, { operations: [{ op: "addLine", itemId: "pizza", quantity: 1, optionIds: [] }] }],
+      patches: [
+        { operations: [] },
+        { operations: [{ op: "addLine", itemId: "pizza", quantity: 1, optionIds: [] }] },
+        { operations: [{ op: "addLine", itemId: "pizza", quantity: 1, optionIds: [] }] },
+      ],
     });
     const empty = await service.composeText(sessionId, "hmm");
     expect(empty.status).toBe("clarified");
@@ -417,7 +499,7 @@ describe("KioskSessionService.composeText", () => {
     expect(unknown.replyText).toBe("Sorry, I could not find that item on the menu.");
     expect(unknown.cart.lines).toEqual([]);
     expect(store.sessions.get(sessionId)?.draft.lines).toEqual([]);
-    expect(language.calls).toHaveLength(2);
+    expect(language.calls).toHaveLength(3);
   });
 
   it("rejects order text over the limit before calling the parser", async () => {

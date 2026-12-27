@@ -10,7 +10,7 @@ This is a plan, not a promise. Priorities change when contributors and restauran
 - A single live order pad. The order preview updates as the guest types or speaks. Destructive edits and correction phrases work in the same pad.
 - Inline clarifications under the order pad instead of a chat transcript.
 - AI menu import for text, PDF, and menu photos. Thela JSON import works without AI.
-- Astryx-based demo UI with a Thela theme, light and dark modes, keyboard flow, and reduced motion.
+- Night Counter demo UI with a landing page, a 3D cart hero, a live paper slip, night and day themes, keyboard flow, and reduced motion.
 - Deterministic evals for both seed menus.
 
 ## Next

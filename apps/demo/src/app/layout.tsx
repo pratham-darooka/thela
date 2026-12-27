@@ -1,7 +1,17 @@
 import "./globals.css";
 import type { Metadata, Viewport } from "next";
+import { Allura, Geist, Onest, Space_Mono } from "next/font/google";
 import type { ReactNode } from "react";
-import { Providers } from "./providers";
+
+const geist = Geist({ subsets: ["latin"], variable: "--font-geist", display: "swap" });
+const onest = Onest({ subsets: ["latin"], variable: "--font-onest", display: "swap" });
+const spaceMono = Space_Mono({
+  subsets: ["latin"],
+  weight: ["400", "700"],
+  variable: "--font-space-mono",
+  display: "swap",
+});
+const allura = Allura({ subsets: ["latin"], weight: "400", variable: "--font-allura", display: "swap" });
 
 function siteUrl(): URL {
   const explicit = process.env.NEXT_PUBLIC_SITE_URL;
@@ -12,7 +22,7 @@ function siteUrl(): URL {
 }
 
 const DESCRIPTION =
-  "The open-source voice layer for restaurant kiosks. Guests speak or type an order. The order builds live on screen and goes to the POS.";
+  "The open-source voice layer for restaurant kiosks. Say it once. Watch the order build on one live order pad and one live order slip.";
 
 export const metadata: Metadata = {
   metadataBase: siteUrl(),
@@ -25,30 +35,26 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     siteName: "Thela",
-    title: "Thela · Voice ordering for restaurant kiosks",
+    title: "Thela · Say it once. Watch the order build.",
     description: DESCRIPTION,
     url: "/",
   },
   twitter: {
     card: "summary_large_image",
-    title: "Thela · Voice ordering for restaurant kiosks",
+    title: "Thela · Say it once. Watch the order build.",
     description: DESCRIPTION,
   },
 };
 
 export const viewport: Viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f3f2ee" },
-    { media: "(prefers-color-scheme: dark)", color: "#090b10" },
-  ],
+  themeColor: "#070707",
+  colorScheme: "dark",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
-      <body className="antialiased">
-        <Providers>{children}</Providers>
-      </body>
+    <html lang="en" className={`${geist.variable} ${onest.variable} ${spaceMono.variable} ${allura.variable}`}>
+      <body>{children}</body>
     </html>
   );
 }

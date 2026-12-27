@@ -2,12 +2,15 @@ import type { Menu, MenuItem, OptionGroup } from "./menu";
 import { findOption, groupsForItem } from "./cart";
 
 export const MAX_QUANTITY = 20;
+export const MAX_NOTE_LENGTH = 120;
 
 export type OrderLine = {
   id: string;
   itemId: string;
   quantity: number;
   optionIds: string[];
+  /** Optional kitchen note such as "extra spicy" or "less oil". */
+  note?: string;
 };
 
 export type OrderDraft = {
@@ -20,9 +23,10 @@ export function emptyDraft(): OrderDraft {
 }
 
 export type PatchOperation =
-  | { op: "addLine"; itemId: string; quantity: number; optionIds: string[] }
+  | { op: "addLine"; itemId: string; quantity: number; optionIds: string[]; note?: string }
   | { op: "setOptions"; lineId: string; groupId: string; optionIds: string[] }
   | { op: "setQuantity"; lineId: string; quantity: number }
+  | { op: "setNote"; lineId: string; note: string }
   | { op: "removeLine"; lineId: string };
 
 export type OrderPatch = {
@@ -37,6 +41,7 @@ export type PatchErrorCode =
   | "INVALID_OPTIONS"
   | "UNKNOWN_LINE"
   | "INVALID_QUANTITY"
+  | "INVALID_NOTE"
   | "EMPTY_PATCH";
 
 export type PatchError = {
@@ -64,13 +69,36 @@ function validQuantity(quantity: number): boolean {
   return Number.isInteger(quantity) && quantity >= 1 && quantity <= MAX_QUANTITY;
 }
 
-function applyAddLine(menu: Menu, draft: OrderDraft, op: { itemId: string; quantity: number; optionIds: string[] }): ApplyResult {
+type NoteResult = { ok: true; note: string } | { ok: false; error: PatchError };
+
+/** Notes are single-line kitchen instructions. Empty input clears the note. */
+function cleanNote(raw: string | undefined): NoteResult {
+  if (raw === undefined) return { ok: true, note: "" };
+  if (typeof raw !== "string") {
+    return { ok: false, error: { code: "INVALID_NOTE", message: "Note must be text" } };
+  }
+  // Control characters become spaces so a note can never break the printed slip layout.
+  const cleaned = raw.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim();
+  if (cleaned.length > MAX_NOTE_LENGTH) {
+    return { ok: false, error: { code: "INVALID_NOTE", message: `Note must be at most ${MAX_NOTE_LENGTH} characters` } };
+  }
+  return { ok: true, note: cleaned };
+}
+
+function applyAddLine(
+  menu: Menu,
+  draft: OrderDraft,
+  op: { itemId: string; quantity: number; optionIds: string[]; note?: string },
+): ApplyResult {
   const item = menu.items.find((candidate) => candidate.id === op.itemId);
   if (!item) return fail("UNKNOWN_ITEM", `Unknown menu item "${op.itemId}"`);
   if (!item.available) return fail("ITEM_UNAVAILABLE", `Menu item "${item.id}" is not available`);
   if (!validQuantity(op.quantity)) {
     return fail("INVALID_QUANTITY", `Quantity must be a whole number from 1 to ${MAX_QUANTITY}`);
   }
+  const noteResult = cleanNote(op.note);
+  if (!noteResult.ok) return { ok: false, error: noteResult.error };
+  const note = noteResult.note;
 
   const groups = groupsForItem(menu, item);
   const itemGroupIds = new Set(groups.map((group) => group.id));
@@ -109,8 +137,13 @@ function applyAddLine(menu: Menu, draft: OrderDraft, op: { itemId: string; quant
 
   const optionIds = normalizeOptionIds(item, groups, selected);
 
+  // Lines merge only when item, options, and kitchen note all match.
   const existingIndex = draft.lines.findIndex(
-    (line) => line.itemId === item.id && line.optionIds.length === optionIds.length && line.optionIds.every((id, index) => id === optionIds[index]),
+    (line) =>
+      line.itemId === item.id &&
+      (line.note ?? "") === note &&
+      line.optionIds.length === optionIds.length &&
+      line.optionIds.every((id, index) => id === optionIds[index]),
   );
 
   if (existingIndex !== -1) {
@@ -129,6 +162,7 @@ function applyAddLine(menu: Menu, draft: OrderDraft, op: { itemId: string; quant
     itemId: item.id,
     quantity: op.quantity,
     optionIds,
+    ...(note !== "" ? { note } : {}),
   };
   return {
     ok: true,
@@ -189,6 +223,26 @@ function applySetQuantity(draft: OrderDraft, op: { lineId: string; quantity: num
   return { ok: true, draft: { ...draft, lines } };
 }
 
+function applySetNote(draft: OrderDraft, op: { lineId: string; note: string }): ApplyResult {
+  const line = draft.lines.find((candidate) => candidate.id === op.lineId);
+  if (!line) return fail("UNKNOWN_LINE", `Order line "${op.lineId}" does not exist`);
+  const noteResult = cleanNote(op.note);
+  if (!noteResult.ok) return { ok: false, error: noteResult.error };
+  const note = noteResult.note;
+  const lines = draft.lines.map((candidate) => {
+    if (candidate.id !== line.id) return candidate;
+    const next: OrderLine = {
+      id: candidate.id,
+      itemId: candidate.itemId,
+      quantity: candidate.quantity,
+      optionIds: candidate.optionIds,
+    };
+    if (note !== "") next.note = note;
+    return next;
+  });
+  return { ok: true, draft: { ...draft, lines } };
+}
+
 function applyRemoveLine(draft: OrderDraft, op: { lineId: string }): ApplyResult {
   const exists = draft.lines.some((candidate) => candidate.id === op.lineId);
   if (!exists) return fail("UNKNOWN_LINE", `Order line "${op.lineId}" does not exist`);
@@ -210,6 +264,9 @@ export function applyPatch(menu: Menu, draft: OrderDraft, patch: OrderPatch): Ap
         break;
       case "setQuantity":
         result = applySetQuantity(current, op);
+        break;
+      case "setNote":
+        result = applySetNote(current, op);
         break;
       case "removeLine":
         result = applyRemoveLine(current, op);

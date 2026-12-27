@@ -10,3 +10,4 @@ export * from "./rate-limit/rate-limit";
 export * from "./rule-based/rule-based-decision-model";
 export * from "./rule-based/rule-based-parser";
 export * from "./sarvam/sarvam-speech-to-text";
+export * from "./sarvam/sarvam-text-to-speech";

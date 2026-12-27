@@ -1,9 +1,16 @@
-import type { Intent, TurnStatus } from "@thela/core";
+import type { ClarificationReason, Intent, TurnStatus } from "@thela/core";
 
 export type ExpectedLine = {
   itemId: string;
   quantity: number;
   optionIds: string[];
+};
+
+export type EvalClarification = {
+  reason?: ClarificationReason;
+  sourceText?: string;
+  candidateItemIds?: string[];
+  partial?: boolean;
 };
 
 export type EvalTurn = {
@@ -12,6 +19,8 @@ export type EvalTurn = {
   intent?: Intent;
   cart: ExpectedLine[];
   subtotalMinor: number;
+  /** When present, the turn must ask a targeted question with these details. */
+  clarification?: EvalClarification;
 };
 
 export type EvalCase = {
@@ -32,6 +41,7 @@ export type TurnOutcome = {
   actualStatus: TurnStatus | "error";
   statusMatched: boolean;
   cartMatched: boolean;
+  clarificationMatched?: boolean;
   error?: string;
 };
 

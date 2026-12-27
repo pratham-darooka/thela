@@ -1,4 +1,5 @@
 import type { CartView } from "../domain/cart";
+import type { ClarificationReason, ClarificationCandidate } from "./outbound";
 
 export const MAX_TEXT_LENGTH = 500;
 /** Upper bound for the order pad text that /api/compose accepts. */
@@ -43,6 +44,14 @@ export type TurnResult = {
   replyText: string;
   replyAudio?: { bytes: Uint8Array; mimeType: string };
   order?: { externalId: string; totalMinor: number; currency: string };
+  /** Structured clarification details. `replyText` carries the question to show the guest. */
+  clarification?: {
+    reason: ClarificationReason;
+    sourceText?: string;
+    candidates: ClarificationCandidate[];
+    /** True when the clear part of the request was applied and a question remains. */
+    partial?: boolean;
+  };
   timingsMs: TurnTimings;
   usage: TokenUsage;
   warnings: string[];

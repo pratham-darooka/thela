@@ -8,6 +8,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Thi
 
 ### Added
 
+- Night Counter design system and rebrand. The landing page moves to `/` with an embedded live kiosk, a 3D cart hero, a ticker band, a sticky receipt-printer scene, menu import steps, rolling proof stats, and a paper call-to-action. `/kiosk` keeps the full-screen kiosk with a day and night theme.
+- shadcn/ui-style primitives on Radix, Motion animations, `lucide-react` icons, Tailwind v4 theme tokens, and the Geist, Onest, Space Mono, and Allura type system.
+- Kitchen notes on order lines: `addLine.note`, `setNote`, and a 120-character limit in core. Notes print on the slip and never change prices.
+- Structured clarifications in `TurnResult.clarification` and `ProposedPatch.clarification` with `reason`, `sourceText`, and real candidate items. Clear operations in the same patch apply first (`partial: true`).
+- Tappable clarification candidates in the kiosk. A pick replaces the unclear words in the pad, or appends the phrase when the pad is empty.
+- Smarter local parser: edit-distance and short-form dish matching, Hinglish and Devanagari quantities, multi-item spoken sentences, preference for drafted items on removal, `remove one` quantity lowering, and partial-order questions.
+- LLM parser upgrades: kitchen notes, contextual clarifications, one malformed-output retry inside the adapter, one feedback retry from core after a rejected patch, and a shortlist prompt for menus above 120 items.
+- `SarvamTextToSpeech` adapter for `POST /text-to-speech` (Bulbul v4 Flash and v3). It uses the Sarvam key already in the demo when `SARVAM_TTS=on` and no ElevenLabs key is set.
+- Evals grow from 17 to 26 cases with clarification assertions for reason, source text, partial flag, and candidate ids. 164 unit and contract tests.
 - [VISION.md](VISION.md): open-core business model, KPI catalogue, event schema plan, privacy levels, and build sequence for Thela Cloud.
 - [MARKETING.md](MARKETING.md): positioning, channel plan, 14-day launch calendar, ready-to-post drafts, and outreach scripts.
 - Vertical mobile walkthrough clip at `docs/media/walkthrough-vertical.mp4`.
@@ -17,15 +26,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Thi
 
 ### Changed
 
-- Replaced the warm cream and orange theme with a neo-Swiss system: porcelain paper, ink type, one cobalt accent, marigold as a brand signal, Figtree headings, JetBrains Mono labels, flat surfaces, sharp radii, and hairline rules.
+- Replaced the Astryx neo-Swiss theme with Night Counter: black canvas, warm paper order slip, one marigold accent, marigold signal only, and the Geist, Onest, Space Mono, and Allura type system. Cobalt and Figtree are retired.
+- The order preview is now a live paper slip with an empty state, rolling totals, a barcode, kitchen notes, a torn edge, and a stamped confirmation.
 - Widened the order pad text inset so the placeholder and value sit clear of the border. Left inset is 24px.
-- Refreshed logos, wordmark, favicon, Open Graph image, README screenshots, and the 30-second walkthrough GIF and MP4.
+- Refreshed logos, wordmark, favicon, Open Graph image, README screenshots, and the walkthrough GIF, MP4, and vertical MP4.
 - Documented that the hosted demo has voice input on and no model keys.
 - Stop voice listening when a clip receives HTTP 429 and show the wait time under the order pad.
+
+### Removed
+
+- Astryx packages, generated theme files, the `astryx` npm script, and the Astryx block in `AGENTS.md`.
 
 ### Fixed
 
 - Map core errors by class name in the demo routes. Production bundles with more than one copy of core now return 404, 422, or 502 instead of a generic 500.
+- Reveal animations now observe the unclipped container, so clipped lines can never stay hidden.
+- Rolling numbers drive motion imperatively, so typing never re-renders a digit per frame.
 
 ## [0.1.0] - 2026-12-16
 

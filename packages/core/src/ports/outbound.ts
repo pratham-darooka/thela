@@ -43,11 +43,43 @@ export type ProposePatchInput = {
    * "compose" maps a complete order text to a patch on an empty draft.
    */
   mode?: PatchMode;
+  /** Why the previous attempt was rejected. The model uses it to return a corrected patch. */
+  feedback?: string;
+};
+
+export type ClarificationReason =
+  | "AMBIGUOUS_ITEM"
+  | "UNKNOWN_ITEM"
+  | "AMBIGUOUS_OPTION"
+  | "INVALID_OPTIONS"
+  | "PARTIAL_ORDER"
+  | "OTHER";
+
+export type ClarificationCandidate = {
+  /** Stable id for keys and analytics. */
+  id: string;
+  /** Short label shown on the chip. */
+  label: string;
+  /** Text that resolves the question when the guest taps it. */
+  phrase: string;
+};
+
+export type ProposedClarification = {
+  message: string;
+  reason?: ClarificationReason;
+  /** The unclear part of the input. Compose can replace it in the pad. */
+  sourceText?: string;
+  candidates?: ClarificationCandidate[];
 };
 
 export type ProposedPatch = {
   patch: OrderPatch;
   usage: TokenUsage;
+  /**
+   * Optional question for the guest. If patch also has operations, those clear operations
+   * are applied first and the question covers the rest of the request.
+   */
+  clarification?: ProposedClarification;
 };
 
 /** Outbound port. Maps natural language to a typed order patch. It never returns prices. */

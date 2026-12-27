@@ -41,9 +41,9 @@ flowchart LR
 | Package | Role |
 | --- | --- |
 | `packages/core` | Domain types, `parseMenu`, `applyPatch`, `buildCartView`, ports, `KioskSessionService`, `MenuImportService`, `buildMenuFromDraft` |
-| `packages/adapters` | Sarvam, Jev, ElevenLabs, LLM parser, LLM menu drafter, file menu catalog, in-memory store and sink, local rule-based router and parser, menu file reader, import CLI |
+| `packages/adapters` | Sarvam speech to text and text to speech, Jev, ElevenLabs, LLM parser, LLM menu drafter, file menu catalog, in-memory store and sink, local rule-based router and parser, menu file reader, import CLI |
 | `packages/evals` | Utterance files, runner, report formatter, CLI |
-| `apps/demo` | Next.js 16 kiosk UI, API routes, runtime wiring, Astryx theme |
+| `apps/demo` | Next.js 16 landing page and kiosk, API routes, runtime wiring, Night Counter UI |
 
 ## One voice or typed utterance
 
@@ -51,10 +51,15 @@ flowchart LR
 2. For audio, the `SpeechToText` adapter returns a transcript. The turn then follows the text path.
 3. The `DecisionModel` picks one intent: `ADD_ITEM`, `MODIFY_ITEM`, `REMOVE_ITEM`, `CONFIRM_ORDER`, `CANCEL_ORDER`, or `OTHER`.
 4. `CONFIRM_ORDER` places the order through `OrderSink`. `CANCEL_ORDER` clears the draft. `OTHER` gets a short reply. The other three intents continue to the parser.
-5. The `LanguageModel` returns an `OrderPatch` with item ids, option ids, and quantities. It never returns prices.
-6. `applyPatch` validates every operation against the menu and the current draft. It fills default options, merges identical lines, and keeps the draft unchanged on any error.
-7. `buildCartView` computes line prices and the subtotal in integer minor units from the menu.
-8. The reply text goes to the optional `TextToSpeech` adapter. A speech failure adds a warning and keeps the text reply.
+5. The `LanguageModel` returns a `ProposedPatch`: an `OrderPatch` with item ids, option ids, quantities, and optional kitchen notes, plus an optional `clarification`. It never returns prices.
+6. `applyPatch` validates every operation against the menu and the current draft. It fills default options, merges identical lines, and keeps the draft unchanged on any error. A patch that breaks a menu rule gets one retry with the rejection reason as `feedback`.
+7. Clear operations in a patch that also carries a `clarification` are applied first. The turn returns status `clarified` with `clarification.partial = true`, the updated draft is stored, and the reply text is the clarification message. A clarification without operations leaves the draft unchanged.
+8. `buildCartView` computes line prices and the subtotal in integer minor units from the menu. Notes never change prices.
+9. The reply text goes to the optional `TextToSpeech` adapter. A speech failure adds a warning and keeps the text reply.
+
+### Clarifications
+
+`TurnResult.clarification` carries a structured question: `reason`, optional `sourceText`, and `candidates` (each with a real id, a label, and a phrase). Reasons are `AMBIGUOUS_ITEM`, `UNKNOWN_ITEM`, `AMBIGUOUS_OPTION`, `INVALID_OPTIONS`, `PARTIAL_ORDER`, and `OTHER`. The local parser and the LLM parser both return clarifications through `ProposedClarification`.
 
 ## The order pad (compose mode)
 
@@ -94,7 +99,7 @@ sequenceDiagram
 
 ## Voice writes into the pad
 
-Voice turns use the utterance path. When a voice turn applies, the demo strips trailing punctuation and appends the transcript to the pad. The pad text is marked as applied, so live compose does not send it again. A spoken confirm or cancel empties the pad. A clarified voice phrase leaves the pad unchanged and shows the heard phrase inline with `Put in the order pad`.
+Voice turns use the utterance path. When a voice turn applies, the demo strips trailing punctuation and appends the transcript to the pad. The pad text is marked as applied, so live compose does not send it again. A partial clarification also writes the phrase into the pad, because its clear items are already in the draft. A spoken confirm or cancel empties the pad. A clarified voice phrase with no applied items leaves the pad unchanged and shows the heard phrase inline with `Put in the order pad`. Tapping a clarification candidate replaces `sourceText` in the pad when it appears there, or appends the candidate phrase.
 
 ## Menu import
 
@@ -117,9 +122,10 @@ flowchart LR
 
 | Operation | Fields | Meaning |
 | --- | --- | --- |
-| `addLine` | `itemId`, `quantity`, `optionIds` | Add a line. Identical configurations merge into one line. |
+| `addLine` | `itemId`, `quantity`, `optionIds`, optional `note` | Add a line. Identical item, options, and note merge into one line. |
 | `setOptions` | `lineId`, `groupId`, `optionIds` | Replace the selections in one option group. |
 | `setQuantity` | `lineId`, `quantity` | Set a quantity from 1 to 20. |
+| `setNote` | `lineId`, `note` | Set, replace, or clear (empty string) the kitchen note on a line. |
 | `removeLine` | `lineId` | Remove a line. |
 
 Core enforces these rules:
@@ -127,6 +133,7 @@ Core enforces these rules:
 - Item, option, and quantity values must exist in the menu and be available.
 - Option counts stay within each group's `min` and `max`.
 - A group with a `defaultOptionId` fills that option when the group is unselected.
+- Notes are single-line text up to 120 characters. Control characters become spaces. Notes never affect price.
 - A patch is atomic. An invalid operation returns an error and leaves the draft unchanged.
 - Option ids are unique across the whole menu.
 
@@ -146,8 +153,13 @@ Errors return `{ "error": { "code", "message" } }` with a user-safe message. Pro
 
 ## Demo UI
 
-- The UI uses the [Astryx](https://astryx.atmeta.com) design system with a custom Thela theme in a neo-Swiss direction: porcelain paper, ink type, one cobalt accent, marigold only as a brand signal, Figtree type with JetBrains Mono labels, flat surfaces, hairline rules, and sharp radii.
-- `apps/demo/src/themes/thela/thelaTheme.ts` holds the theme tokens. `thela.css`, `thela.js`, and type files are built with `npm run astryx -- theme build`.
-- Components: `ThelaMark`, live order pad (`TextArea`), inline kiosk message, quick-add chips, `OrderPreview`, `MenuDrawer`, and `ImportMenuDialog`.
-- The layout follows the request: one order pad and one order preview, with a collapsible menu and menu import. No chat transcript.
-- Dark mode follows the operating system. All motion respects `prefers-reduced-motion`.
+- The design system is **Night Counter**: a street-cart counter at night, black canvas, warm paper slips, and one marigold accent. Dark is the default. The kiosk also has a tuned day theme.
+- Tokens live in `apps/demo/src/app/globals.css` and map to Tailwind v4 utilities: canvas `#070707`, surface `#111111`, marigold `#FFB43A`, paper `#F2F0EA`, ink `#111111`, and `--accent-ink` `#8A5316` for accent text on paper. Never use marigold as text on paper.
+- Fonts load through `next/font`: Geist for display headlines, Onest for body, Space Mono for labels and receipts, and Allura for one script word per surface.
+- Primitives come from `apps/demo/src/components/ui` (the shadcn/ui pattern on Radix). Motion drives reveals, the odometer numbers, the slip lines, and the confirmation stamp. Icons come from `lucide-react`.
+- `apps/demo/src/components/kiosk/order-slip.tsx` is the live paper slip in three states: empty, building, and confirmed. It uses real buttons, a barcode, a torn edge, and odometer totals from `RollingNumber`.
+- `apps/demo/src/components/landing/` holds the marketing page at `/`: hero with the 3D cart, ticker band, embedded kiosk (`/kiosk` is the full-screen kiosk), sticky printer scene, menu import steps, proof stats, paper call-to-action, and footer.
+- The 3D cart in `apps/demo/src/components/three/` uses `three` and `@react-three/fiber`. It loads after hydration, pauses offscreen, and falls back to a flat SVG cart for reduced motion, data saver, and missing WebGL.
+- The landing slip is built from the active menu by `buildShowcaseReceipt` through `applyPatch` and `buildCartView`, so it never carries hard-coded prices.
+- The kiosk supports keyboard flow, visible focus rings, screen-reader status messages, clarification candidate chips, and kitchen notes on the slip. All motion respects `prefers-reduced-motion`.
+- Numbers in page copy (tests, evals, keys) must match the repository. Update them when the suites change.

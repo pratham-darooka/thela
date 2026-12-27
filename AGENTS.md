@@ -1,37 +1,49 @@
 # AGENTS.md
 
-Project-specific guidance for AI coding agents.
+Project guidance for AI coding agents working on Thela.
 
-<!-- ASTRYX:START -->
-Astryx v0.7.26 · 179 components
-CLI: run every command as `npx astryx <cmd>` (shown below as `astryx ...`).
+## Read first
 
-SETUP (once, in app entry e.g. main.tsx) — without these, components render unstyled:
-  import "@astryxdesign/core/reset.css";
-  import "@astryxdesign/core/astryx.css";
+- `README.md` for the product, commands, and providers.
+- `docs/architecture.md` for the turn flow, patch rules, and demo routes.
+- `ROADMAP.md` and `VISION.md` for direction.
 
-WORKFLOW — start every page from a template, never from scratch:
-1. `astryx build "<idea>"` — names the template to scaffold from and the parts it lacks.
-2. `astryx template <name> <path>` — scaffold it; keep its frame, gap and padding; replace the content.
-3. `astryx component <Name>` to read props before using one; `astryx template <Block>` prints a block example to read for a part it lacks. Astryx names differ from other libraries: buttons, badges, tokens and tabs take their text in `label` (Text, Heading and Link take children), booleans start with `is` or `has` (`isOpen`, `isDisabled`), and every input takes `value` and `onChange`.
-Changing an existing page? Keep it: skip step 2 and add components inside its sections; read a block example when it helps.
-Before you deliver a build, run `astryx doctor --built <dir>`; don't deliver it if it fails.
-When asked to share a page as one file, run `astryx experimental export <page.tsx>`: the file opens anywhere and its controls work; `--reverse` gets the source back.
+Run every command from the repository root. The project needs Node.js 22 or later.
 
-RULES:
-- No <div> — components handle all layout and spacing.
-- Read `astryx docs layout` before changing a template's frame.
-- Dense data = rows (Table, List/Item), not Card-wrapped lists. Badge = counts only.
-- Style with component props first, then tokens (var(--color-*|--spacing-*|--radius-*)). No raw hex/px. No StyleX/Tailwind compiler here — don't use xstyle/utility classes directly. Some templates use StyleX and need a compiler plugin; see `astryx docs styling-overview`.
-- Palettes and custom colors go through the theme, never :root overrides; so does a denser or roomier app, never gap and padding changes page by page. A change to one kind of part (the sidebar, its selected item, the gaps in a form) is a theme change too, not props on one page. Run `astryx theme add <slug>` to import; in code, extend an imported theme to customize it; `theme eject <slug>` only forks source. See `astryx docs theme`.
-- SELF-CHECK: re-read the file; replace any raw <div>/<span>, imported .css/@apply, or hardcoded #hex/px with the component or a token.
+## Stack
 
-`astryx help` lists every command. Key ones beyond the workflow:
-  search "<query>"   find any component / hook / doc / template
-  discover <words>   integrations you could add
-  docs <topic>       getting-started, principles, tokens, theme … (`astryx docs` lists all)
-  docs cli           commands and API reference
-  docs authoring     build an integration package, and every field it holds
-  upgrade --from <old version> --apply   run after a dependency bump
-To remove this block, run `astryx init --remove-agents`, which removes it from the agent files at the project root and in the folder you run it in; from any other file it leaves, delete everything from ASTRYX:START to ASTRYX:END.
-<!-- ASTRYX:END -->
+- npm workspaces: `packages/core` (pure TypeScript, zero runtime dependencies), `packages/adapters`, `packages/evals`, `apps/demo`.
+- `apps/demo` is Next.js 16 (App Router), React 19, and Tailwind v4.
+- UI primitives live in `apps/demo/src/components/ui` and follow the shadcn/ui pattern on Radix. Motion (`motion/react`) drives animation. Icons come from `lucide-react`.
+- Design tokens live in `apps/demo/src/app/globals.css`. Fonts load through `next/font` in `apps/demo/src/app/layout.tsx`: Geist for display, Onest for body, Space Mono for labels and receipts, Allura for one script word.
+- The 3D hero cart uses `three` and `@react-three/fiber` in `apps/demo/src/components/three`. It is lazy-loaded and falls back to a flat SVG cart for reduced motion, data saver, and missing WebGL.
+
+## Night Counter design rules
+
+- Dark-first. Canvas `#070707`, surface `#111111`, text `#FFFFFF`, accent marigold `#FFB43A`, paper `#F2F0EA` with ink `#111111`. Cobalt is retired.
+- Marigold is a fill and signal color. Never use it as text on paper. On paper, accent text uses `--accent-ink` (`#8A5316`).
+- Headlines use Geist 700 uppercase with tight tracking. Money, quantities, labels, and receipt lines use Space Mono. Use at most one Allura word per surface.
+- Prefer theme utilities and tokens (`bg-canvas`, `text-fg`, `bg-marigold`, `text-ink`, `border-line`, `paper-grain`) over raw hex values in components.
+- Respect `prefers-reduced-motion` in every animation. Keep keyboard focus visible.
+- Do not invent customers, testimonials, prices, or availability. Use measured facts and menu data only.
+
+## Core rules
+
+- `packages/core` has zero runtime dependencies. Outside services arrive through ports in `packages/core/src/ports`.
+- Prices come only from core and menu data. Parsed patches never carry prices.
+- `applyPatch` is atomic. Clear operations in a patch with a `clarification` are applied first, and the turn returns status `clarified` with `clarification.partial`.
+- The local `RuleBasedLanguageModel` must work with zero API keys. Provider keys only add speech, model routing, model parsing, and menu drafting.
+
+## Commands
+
+| Command | Purpose |
+| --- | --- |
+| `npm run dev` | Start the demo on port 3000 |
+| `npm run typecheck` | Type-check packages, tests, and the demo |
+| `npm run lint` | Run ESLint |
+| `npm test` | Run Vitest unit and contract tests |
+| `npm run eval` | Run local evals for both seed menus |
+| `npm run build` | Build the demo for production |
+| `npm run import-menu -- --help` | Import a menu to Thela JSON |
+
+Run typecheck, lint, test, eval, and build before you commit.

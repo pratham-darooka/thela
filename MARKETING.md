@@ -28,12 +28,12 @@ All links, drafts, and scripts below are ready to copy. Nothing in this file has
 | Fact | Value |
 | --- | --- |
 | License | MIT |
-| Unit and contract tests | 137 passing |
-| Local evals | 17/17 cases, 100% exact cart match |
+| Unit and contract tests | 164 passing |
+| Local evals | 26/26 cases, 100% exact cart match |
 | Runs without keys | Yes, local rule-based router and parser |
 | Live demo voice input | On, through Sarvam |
 | Menu import types | Pasted text, PDF, photo, `.txt`, `.md`, Thela `.json` |
-| UI | Astryx design system, custom Thela neo-Swiss theme |
+| UI | Night Counter: paper order slip, 3D cart, marigold accent, Radix primitives, Motion |
 | Live demo | https://thela-phi.vercel.app |
 | Repository | https://github.com/pratham-darooka/thela |
 | Walkthrough video | docs/media/walkthrough.mp4 and docs/media/walkthrough-vertical.mp4 |
@@ -46,7 +46,7 @@ Do not claim sales lift, customer counts, or time savings without a measured sou
 | --- | --- | --- | --- |
 | Open-source developers and AI builders | Hacker News, X, GitHub, r/selfhosted, Discord communities | Clean architecture, easy local run, portable providers | Pure TypeScript core, ports and adapters, local fallbacks, MIT |
 | Restaurant owners and operators | LinkedIn, WhatsApp groups, local F&B events, direct visits | Fewer lost orders, correct bills, simple guest flow, no POS lock-in | Your menu imports, guests order by voice or text, corrections work in the same pad |
-| Restaurant tech founders and product people | LinkedIn, X, Indie Hackers, local startup groups | Novel UX and distribution | Neo-Swiss kiosk UI and an open intent-data layer for menu and margin analytics |
+| Restaurant tech founders and product people | LinkedIn, X, Indie Hackers, local startup groups | Novel UX and distribution | Night Counter kiosk UI and an open intent-data layer for menu and margin analytics |
 | POS, kiosk hardware vendors, and menu agencies | Direct intros, LinkedIn, partner programs | A reason to add voice and analytics without building it | Open ordering layer plus white-label cloud roadmap |
 | Investors and press (later) | Warm intros | A wedge with a defensible data layer | Open-source kiosk layer that becomes menu and revenue intelligence |
 
@@ -54,13 +54,13 @@ Do not claim sales lift, customer counts, or time savings without a measured sou
 
 Done in the repository:
 
-- [x] README with GIF, 30-second MP4, live demo link, architecture, menu import, and evals.
+- [x] README with GIF, 22-second MP4, live demo link, architecture, menu import, and evals.
 - [x] Brand assets, favicon, and Open Graph image.
-- [x] Neo-Swiss Astryx UI and dark mode.
+- [x] Night Counter UI with a night default and a day theme.
 - [x] Live demo with Sarvam voice input.
 - [x] MIT license, community files, CI, and v0.1.0 release.
 - [x] Vision doc for the analytics business.
-- [x] 30-second walkthrough video and vertical mobile clip.
+- [x] 22-second walkthrough video and vertical mobile clip.
 
 Do these by hand in GitHub settings and on the founder accounts:
 
@@ -177,8 +177,8 @@ Post 4:
 > • Pure TypeScript core, zero runtime dependencies
 > • Sarvam speech to text, Jev intent routing, OpenAI-compatible parsing, ElevenLabs speech
 > • Local rule-based router and parser when you have no keys
-> • 137 tests and 17/17 local evals with exact cart match
-> • UI on Astryx in a neo-Swiss theme
+> • 164 tests and 26/26 local evals with exact cart match
+> • UI with a paper order slip, a 3D cart, and one marigold accent
 
 Post 5:
 
@@ -214,7 +214,7 @@ Body:
 >
 > Most restaurant voice demos I tried were chat windows with a microphone. A guest at a kiosk does not want a conversation. They want to say an order and see it written down correctly.
 >
-> Thela is an open-source kiosk app and core with one order pad and one live order preview. I built it with a neo-Swiss UI on Astryx. Text or voice goes into one pad. The order updates at word boundaries, corrections like "make it one" or "remove the lassi" work in the same pad, and clarifications appear under the field instead of in a chat log.
+> Thela is an open-source kiosk app and core with one order pad and one live paper slip. I built it with a dark street-counter UI, a 3D cart, and one marigold accent. Text or voice goes into one pad. The slip updates at word boundaries, corrections like "make it one" or "remove the lassi" work in the same pad, and unclear names turn into short questions with tappable menu candidates instead of a chat log.
 >
 > The core is pure TypeScript with zero runtime dependencies. Speech to text (Sarvam), intent routing (Jev), order parsing and menu import (any OpenAI-compatible model), and text to speech (ElevenLabs) sit behind ports. With no keys, a local rule-based router and parser handle the whole flow.
 >
@@ -223,7 +223,7 @@ Body:
 > Live demo: https://thela-phi.vercel.app (voice input is on; the microphone needs HTTPS)
 > Source: https://github.com/pratham-darooka/thela
 >
-> Limits to know: sessions and orders live in process memory, there is no POS or payment integration yet, and AI menu import is off on the hosted demo because it has no model key. The CLI supports it. 137 tests pass and the local eval suite passes 17/17 cases with an exact cart match.
+> Limits to know: sessions and orders live in process memory, there is no POS or payment integration yet, and AI menu import is off on the hosted demo because it has no model key. The CLI supports it. 164 tests pass and the local eval suite passes 26/26 cases with an exact cart match.
 >
 > I would appreciate feedback on the ordering flow, the menu import format, and what a real POS adapter should do first.
 
@@ -235,7 +235,7 @@ Post text (adapt to each community rule):
 >
 > The main idea: one order pad and one live order slip, not a chat window. You can edit the pad with additions, removals, or corrections like "make it one" or "remove the lassi". Any menu imports from text, PDF, photo, or the Thela JSON format.
 >
-> MIT, TypeScript, Next.js 16, Astryx UI. Self-host docs are in the repo. Demo and source are in the comments. I would like feedback on the parser and on deployment on small kiosk hardware.
+> MIT, TypeScript, Next.js 16, Radix primitives and Motion. Self-host docs are in the repo. Demo and source are in the comments. I would like feedback on the parser and on deployment on small kiosk hardware.
 
 ### Product Hunt draft (use after a feedback round)
 
@@ -254,7 +254,7 @@ Subject: A 4-week kiosk pilot for [Restaurant Name]
 >
 > I loved the menu at [Outlet Name], especially [specific item from their menu]. I would like to set up a free 4-week pilot for one outlet and learn what works in a real rush. You keep the code, menu, and data. No payment or card needed.
 >
-> Here is a 30-second demo: https://thela-phi.vercel.app
+> Here is a 22-second demo: https://thela-phi.vercel.app
 > Source: https://github.com/pratham-darooka/thela
 >
 > Would a 15-minute call this week work?
@@ -264,11 +264,11 @@ Subject: A 4-week kiosk pilot for [Restaurant Name]
 
 ### WhatsApp message to a restaurant owner
 
-> Hi [Name], I built an open-source voice ordering kiosk for restaurants. Guests say or type the whole order and the bill updates as they go. It imports your menu from a photo or PDF. I'm looking for 3 cafes in Mumbai for a free 4-week pilot. Can I show you a 30-second demo? https://thela-phi.vercel.app
+> Hi [Name], I built an open-source voice ordering kiosk for restaurants. Guests say or type the whole order and the bill updates as they go. It imports your menu from a photo or PDF. I'm looking for 3 cafes in Mumbai for a free 4-week pilot. Can I show you a 22-second demo? https://thela-phi.vercel.app
 
 ### Walk-in script
 
-> Hi, I am [Name]. I built an open-source voice ordering kiosk for restaurants. A guest says or types their whole order and the bill updates live. May I show you a 30-second demo on my phone? If it fits [Outlet Name], I would like to set it up for a 4-week trial at no cost.
+> Hi, I am [Name]. I built an open-source voice ordering kiosk for restaurants. A guest says or types their whole order and the bill updates live. May I show you a 22-second demo on my phone? If it fits [Outlet Name], I would like to set it up for a 4-week trial at no cost.
 
 ### Partner message for POS resellers and kiosk vendors
 
@@ -283,11 +283,11 @@ Post 2 to 3 times per week. Every post shows the product or shares real feedback
 3. **Voice order clips:** short real clips, with permission. Show the transcript in the pad.
 4. **Architecture notes:** why core has zero deps, why local fallbacks matter, how prices stay out of the model.
 5. **Before and after:** a messy menu photo and the structured menu preview after import.
-6. **Evals as content:** show a failing case, fix it, show 17/17. Builds trust with developers.
+6. **Evals as content:** show a failing case, fix it, show 26/26. Builds trust with developers.
 7. **Operator lessons:** three things owners asked for during pilots. Real quotes only.
 8. **Analytics direction:** share VISION.md and ask what KPIs owners would act on.
 9. **Open-source asks:** label 2 good first issues and share them.
-10. **Design notes:** the neo-Swiss layout, why there is no chat window, order-pad spacing, dark mode. Tag Astryx genuinely when it fits.
+10. **Design notes:** the Night Counter slip, why there is no chat window, the 3D cart, and the color rules. Credit Radix and Motion where it fits.
 
 ## 8. Metrics and learning loop
 

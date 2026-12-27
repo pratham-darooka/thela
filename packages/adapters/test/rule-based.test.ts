@@ -156,15 +156,18 @@ describe("one-go order text with compose mode", () => {
     expect(result.cart.subtotalMinor).toBe(122700);
   });
 
-  it("keeps the order when one chunk cannot be read", async () => {
+  it("applies the clear part of the pad and asks about the unclear part", async () => {
     const { service } = makeService(sadakMenu);
     const { sessionId } = await service.start("sadak-chaap");
     await service.composeText(sessionId, "full afghani chaap");
-    const failed = await service.composeText(sessionId, "full afghani chaap and hmm");
-    expect(failed.status).toBe("clarified");
-    expect(failed.replyText).toBe("I could not read that as an order yet. Check the menu or rephrase it.");
-    expect(failed.cart.lines.map((line) => line.itemId)).toEqual(["afghani-chaap-bestseller"]);
-    expect(failed.cart.subtotalMinor).toBe(45900);
+    const partial = await service.composeText(sessionId, "full afghani chaap and hmm");
+    expect(partial.status).toBe("clarified");
+    expect(partial.replyText).toContain("Added Afghani Chaap (bestseller).");
+    expect(partial.replyText).toContain("hmm");
+    expect(partial.clarification?.partial).toBe(true);
+    expect(partial.clarification?.sourceText).toBe("hmm");
+    expect(partial.cart.lines.map((line) => line.itemId)).toEqual(["afghani-chaap-bestseller"]);
+    expect(partial.cart.subtotalMinor).toBe(45900);
   });
 
   it("handles destructive corrections: remove it, cancel an add-on, and reduce the quantity", async () => {
@@ -323,14 +326,15 @@ describe("rule-based voice ordering flow", () => {
     expect(removed.cart.lines[0]?.options.map((option) => option.id)).toEqual(["medium", "whole", "vanilla"]);
   });
 
-  it("clarifies with a model output error for vague or multi-item speech", async () => {
+  it("handles two items in one spoken sentence, and clarifies vague speech", async () => {
     const { service } = makeService();
     const { sessionId } = await service.start("mocha-house");
     const vague = await service.submitText(sessionId, "hmm the usual");
     expect(vague.status).toBe("clarified");
     const multi = await service.submitText(sessionId, "I'll take a latte and a brownie");
-    expect(multi.status).toBe("clarified");
-    expect(multi.replyText).toBe("Sorry, I did not catch that. Can you say it again?");
+    expect(multi.status).toBe("applied");
+    expect(multi.cart.lines.map((line) => `${line.quantity}x ${line.itemId}`)).toEqual(["1x hot-latte", "1x chocolate-brownie"]);
+    expect(multi.cart.subtotalMinor).toBe(46000);
   });
 
   it("clarifies when removing an item that is not in the draft", async () => {
@@ -455,14 +459,121 @@ describe("Sadak Chaap seed menu with the local parser", () => {
     expect(noOnions.cart.subtotalMinor).toBe(48900);
   });
 
-  it("clarifies unavailable items and two separate items", async () => {
+  it("clarifies unavailable items and applies two separate spoken items", async () => {
     const { service } = makeService(sadakMenu);
     const { sessionId } = await service.start("sadak-chaap");
     const soldOut = await service.submitText(sessionId, "I'd like a hakka noodles meal box");
     expect(soldOut.status).toBe("clarified");
     expect(soldOut.replyText).toBe("Sorry, that item is not available right now.");
     const twoItems = await service.submitText(sessionId, "I'll take a chaap tikka roll and a sweet lassi");
-    expect(twoItems.status).toBe("clarified");
-    expect(twoItems.cart.lines).toEqual([]);
+    expect(twoItems.status).toBe("applied");
+    expect(twoItems.cart.lines.map((line) => `${line.quantity}x ${line.itemId}`)).toEqual([
+      "1x chaap-tikka-roll",
+      "1x sweet-lassi",
+    ]);
+    expect(twoItems.cart.subtotalMinor).toBe(44800);
+  });
+});
+
+describe("local parser intelligence", () => {
+  it("tolerates a small spelling error in a dish name", async () => {
+    const { service } = makeService(sadakMenu);
+    const { sessionId } = await service.start("sadak-chaap");
+    const result = await service.submitText(sessionId, "I'd like a malai chap");
+    expect(result.status).toBe("applied");
+    expect(result.cart.lines.map((line) => line.itemId)).toEqual(["malai-chaap"]);
+  });
+
+  it("resolves a typo plus a size option and a quantity", async () => {
+    const { service } = makeService(sadakMenu);
+    const { sessionId } = await service.start("sadak-chaap");
+    const result = await service.submitText(sessionId, "2 full afghani chap");
+    expect(result.status).toBe("applied");
+    expect(result.cart.lines.map((line) => `${line.quantity}x ${line.itemId}`)).toEqual(["2x afghani-chaap-bestseller"]);
+    expect(result.cart.subtotalMinor).toBe(91800);
+  });
+
+  it("asks the guest to choose when a short name fits several dishes", async () => {
+    const { service } = makeService(sadakMenu);
+    const { sessionId } = await service.start("sadak-chaap");
+    const result = await service.submitText(sessionId, "I'd like a lassi");
+    expect(result.status).toBe("clarified");
+    expect(result.cart.lines).toEqual([]);
+    expect(result.clarification?.reason).toBe("AMBIGUOUS_ITEM");
+    expect(result.clarification?.sourceText).toBe("lassi");
+    expect(result.clarification?.candidates.map((candidate) => candidate.id).sort()).toEqual(["mango-lassi", "sweet-lassi"]);
+    expect(result.replyText).toContain("Which one");
+  });
+
+  it("prefers the dish already in the order when removing an ambiguous short name", async () => {
+    const { service } = makeService(sadakMenu);
+    const { sessionId } = await service.start("sadak-chaap");
+    const added = await service.submitText(sessionId, "I'll take a sweet lassi");
+    expect(added.status).toBe("applied");
+    const removed = await service.submitText(sessionId, "Remove the lassi");
+    expect(removed.status).toBe("applied");
+    expect(removed.cart.lines).toEqual([]);
+  });
+
+  it("understands Hinglish and Devanagari numbers", async () => {
+    const { service } = makeService(sadakMenu);
+    const hinglish = await service.start("sadak-chaap");
+    const order = await service.submitText(hinglish.sessionId, "do full afghani chaap aur ek sweet lassi");
+    expect(order.status).toBe("applied");
+    expect(order.cart.lines.map((line) => `${line.quantity}x ${line.itemId}`)).toEqual([
+      "2x afghani-chaap-bestseller",
+      "1x sweet-lassi",
+    ]);
+
+    const devanagari = await service.start("sadak-chaap");
+    const two = await service.submitText(devanagari.sessionId, "दो sweet lassi");
+    expect(two.status).toBe("applied");
+    expect(two.cart.lines.map((line) => `${line.quantity}x ${line.itemId}`)).toEqual(["2x sweet-lassi"]);
+  });
+
+  it("does not read the English helper verb 'do' as a Hindi quantity", async () => {
+    const { service } = makeService(sadakMenu);
+    const { sessionId } = await service.start("sadak-chaap");
+    const result = await service.submitText(sessionId, "do you have a lassi");
+    expect(result.status).toBe("clarified");
+    expect(result.clarification?.reason).toBe("AMBIGUOUS_ITEM");
+    expect(result.cart.lines).toEqual([]);
+  });
+
+  it("lowers a quantity with 'remove one' instead of dropping the whole line", async () => {
+    const { service } = makeService(sadakMenu);
+    const { sessionId } = await service.start("sadak-chaap");
+    await service.submitText(sessionId, "2 full afghani chaap");
+    const result = await service.submitText(sessionId, "remove one afghani chaap");
+    expect(result.status).toBe("applied");
+    expect(result.cart.lines.map((line) => `${line.quantity}x ${line.itemId}`)).toEqual(["1x afghani-chaap-bestseller"]);
+  });
+
+  it("applies a clear spoken item and asks about the unknown one", async () => {
+    const { service } = makeService(sadakMenu);
+    const { sessionId } = await service.start("sadak-chaap");
+    const result = await service.submitText(sessionId, "one full afghani chaap and a pepsi");
+    expect(result.status).toBe("clarified");
+    expect(result.cart.lines.map((line) => line.itemId)).toEqual(["afghani-chaap-bestseller"]);
+    expect(result.clarification?.partial).toBe(true);
+    expect(result.clarification?.reason).toBe("UNKNOWN_ITEM");
+    expect(result.clarification?.sourceText).toBe("pepsi");
+    expect(result.replyText).toContain("Added Afghani Chaap (bestseller).");
+    expect(result.replyText).toContain("pepsi");
+  });
+
+  it("offers the matching cola options when a short drink name is ambiguous", async () => {
+    const { service } = makeService(sadakMenu);
+    const { sessionId } = await service.start("sadak-chaap");
+    const order = await service.submitText(sessionId, "one full afghani chaap");
+    expect(order.status).toBe("applied");
+    const result = await service.submitText(sessionId, "and a coke");
+    expect(result.status).toBe("clarified");
+    expect(result.clarification?.reason).toBe("AMBIGUOUS_ITEM");
+    expect(result.clarification?.candidates.map((candidate) => candidate.id).sort()).toEqual([
+      "coke-can-330ml",
+      "diet-coke-330ml",
+    ]);
+    expect(result.cart.lines.map((line) => line.itemId)).toEqual(["afghani-chaap-bestseller"]);
   });
 });

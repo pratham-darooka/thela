@@ -198,6 +198,57 @@ describe("applyPatch general rules", () => {
   });
 });
 
+describe("applyPatch kitchen notes", () => {
+  it("stores a cleaned note on the line and shows it in the cart without changing the price", () => {
+    const draft = unwrap(apply(emptyDraft(), { op: "addLine", itemId: "hot-latte", quantity: 1, optionIds: [], note: "  extra   spicy\tplease " }));
+    expect(draft.lines[0]?.note).toBe("extra spicy please");
+    const cart = buildCartView(menu, draft);
+    expect(cart.lines[0]?.note).toBe("extra spicy please");
+    expect(cart.subtotalMinor).toBe(28000);
+  });
+
+  it("merges lines only when the note matches", () => {
+    const merged = unwrap(
+      apply(
+        emptyDraft(),
+        { op: "addLine", itemId: "hot-latte", quantity: 1, optionIds: [], note: "less sugar" },
+        { op: "addLine", itemId: "hot-latte", quantity: 1, optionIds: [], note: "less sugar" },
+      ),
+    );
+    expect(merged.lines).toHaveLength(1);
+    expect(merged.lines[0]?.quantity).toBe(2);
+
+    const separate = unwrap(
+      apply(
+        emptyDraft(),
+        { op: "addLine", itemId: "hot-latte", quantity: 1, optionIds: [], note: "less sugar" },
+        { op: "addLine", itemId: "hot-latte", quantity: 1, optionIds: [], note: "extra hot" },
+      ),
+    );
+    expect(separate.lines.map((line) => line.note)).toEqual(["less sugar", "extra hot"]);
+  });
+
+  it("sets, replaces, and clears a note on an open line", () => {
+    const started = unwrap(apply(emptyDraft(), addOp("masala-chai")));
+    const added = unwrap(apply(started, { op: "setNote", lineId: "line-1", note: "no sugar" }));
+    expect(added.lines[0]?.note).toBe("no sugar");
+    const replaced = unwrap(apply(added, { op: "setNote", lineId: "line-1", note: "less ginger" }));
+    expect(replaced.lines[0]?.note).toBe("less ginger");
+    const cleared = unwrap(apply(replaced, { op: "setNote", lineId: "line-1", note: "   " }));
+    expect(cleared.lines[0]?.note).toBeUndefined();
+    expect(buildCartView(menu, cleared).lines[0]?.note).toBeUndefined();
+  });
+
+  it("rejects notes that are too long or target a missing line", () => {
+    expectError(apply(emptyDraft(), { op: "addLine", itemId: "hot-latte", quantity: 1, optionIds: [], note: "a".repeat(121) }), "INVALID_NOTE");
+    const started = unwrap(apply(emptyDraft(), addOp("hot-latte")));
+    expectError(apply(started, { op: "setNote", lineId: "line-9", note: "extra hot" }), "UNKNOWN_LINE");
+    const tooLong = apply(started, { op: "setNote", lineId: "line-1", note: "a".repeat(121) });
+    expectError(tooLong, "INVALID_NOTE");
+    expect(started.lines[0]?.note).toBeUndefined();
+  });
+});
+
 describe("buildCartView and money", () => {
   it("computes totals for several lines", () => {
     const draft = unwrap(

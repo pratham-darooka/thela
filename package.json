@@ -27,11 +27,9 @@
     "lint": "eslint .",
     "test": "vitest run",
     "eval": "tsx packages/evals/src/cli.ts",
-    "import-menu": "tsx packages/adapters/src/menu-import/cli.ts",
-    "astryx": "node node_modules/@astryxdesign/cli/clients/cli/bin/astryx.mjs"
+    "import-menu": "tsx packages/adapters/src/menu-import/cli.ts"
   },
   "devDependencies": {
-    "@astryxdesign/cli": "^0.7.26",
     "@types/node": "^26.6.12",
     "eslint": "^10.17.0",
     "eslint-config-next": "16.5.1",

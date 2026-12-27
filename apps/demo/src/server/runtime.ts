@@ -9,6 +9,7 @@ import {
   RuleBasedDecisionModel,
   RuleBasedLanguageModel,
   SarvamSpeechToText,
+  SarvamTextToSpeech,
 } from "@thela/adapters";
 import type { ProviderStatus } from "@/lib/types";
 import { createMenuCatalog, type ThelaMenuCatalog } from "./menu-store";
@@ -47,6 +48,12 @@ function resolveLlm(env: NodeJS.ProcessEnv): LlmSettings | null {
   return { apiKey: env.LLM_API_KEY, baseUrl: env.LLM_BASE_URL, model: env.LLM_MODEL };
 }
 
+/** Read an explicit opt-in flag. Spoken replies cost money per turn, so Sarvam TTS stays off unless asked. */
+function isOn(value: string | undefined): boolean {
+  const normalized = (value ?? "").trim().toLowerCase();
+  return normalized === "on" || normalized === "true" || normalized === "1";
+}
+
 async function buildRuntime(): Promise<AppRuntime> {
   const env = process.env;
   const menuId = resolveMenuId();
@@ -70,13 +77,23 @@ async function buildRuntime(): Promise<AppRuntime> {
       })
     : undefined;
 
+  // Spoken replies: ElevenLabs when its key is set, otherwise Sarvam Bulbul when the same
+  // Sarvam key is present and SARVAM_TTS is explicitly on. This keeps the shared demo key
+  // from paying for speech on every turn unless the operator opts in.
   const textToSpeech = env.ELEVENLABS_API_KEY
     ? new ElevenLabsTextToSpeech({
         apiKey: env.ELEVENLABS_API_KEY,
         voiceId: env.ELEVENLABS_VOICE_ID ?? DEFAULT_ELEVENLABS_VOICE_ID,
         ...(env.ELEVENLABS_MODEL_ID ? { modelId: env.ELEVENLABS_MODEL_ID } : {}),
       })
-    : undefined;
+    : env.SARVAM_API_KEY && isOn(env.SARVAM_TTS)
+      ? new SarvamTextToSpeech({
+          apiKey: env.SARVAM_API_KEY,
+          ...(env.SARVAM_TTS_MODEL ? { model: env.SARVAM_TTS_MODEL } : {}),
+          ...(env.SARVAM_TTS_SPEAKER ? { speaker: env.SARVAM_TTS_SPEAKER } : {}),
+          ...(env.SARVAM_TTS_LANGUAGE ? { languageCode: env.SARVAM_TTS_LANGUAGE } : {}),
+        })
+      : undefined;
 
   const session = new KioskSessionService({
     menus: catalog,

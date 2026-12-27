@@ -1,7 +1,14 @@
 import { buildCartView } from "../domain/cart";
 import { formatMoney } from "../domain/money";
 import type { Menu } from "../domain/menu";
-import { applyPatch, emptyDraft, type OrderDraft, type OrderPatch, type PatchErrorCode } from "../domain/order";
+import {
+  applyPatch,
+  emptyDraft,
+  type OrderDraft,
+  type OrderPatch,
+  type PatchError,
+  type PatchErrorCode,
+} from "../domain/order";
 import { AdapterNotConfiguredError, ModelOutputError, SessionNotFoundError } from "../ports/errors";
 import {
   isIntent,
@@ -16,11 +23,16 @@ import {
   type TurnStatus,
 } from "../ports/inbound";
 import type {
+  ClarificationCandidate,
+  ClarificationReason,
   DecisionModel,
   DecisionQuestion,
   LanguageModel,
   MenuCatalog,
   OrderSink,
+  PatchMode,
+  ProposedClarification,
+  ProposedPatch,
   SessionStore,
   SpeechToText,
   StoredSession,
@@ -66,6 +78,7 @@ const PATCH_ERROR_REPLIES: Record<PatchErrorCode, string> = {
   INVALID_OPTIONS: "Sorry, that choice does not fit this item. Please check the options on screen.",
   UNKNOWN_LINE: "I could not find that item in your order.",
   INVALID_QUANTITY: "Please choose a quantity from 1 to 20.",
+  INVALID_NOTE: "That kitchen note is too long. Keep it short.",
   EMPTY_PATCH: PARSE_RETRY_REPLY,
 };
 
@@ -97,7 +110,13 @@ type FinishInput = {
   timings: PendingTimings;
   usage: TokenUsage;
   warnings: string[];
+  clarification?: TurnResult["clarification"];
 };
+
+type ProposalOutcome =
+  | { kind: "clarify"; proposed: ProposedPatch; clarification: ProposedClarification; usage: TokenUsage }
+  | { kind: "applied"; proposed: ProposedPatch; draft: OrderDraft; usage: TokenUsage }
+  | { kind: "error"; error: PatchError; usage: TokenUsage; clarification?: ProposedClarification };
 
 function now(): number {
   return performance.now();
@@ -119,6 +138,24 @@ function summarizeApplied(menu: Menu, patch: OrderPatch): string {
   }
   if (patch.operations.some((op) => op.op === "removeLine")) return "Removed from your order.";
   return "Updated your order.";
+}
+
+function toTurnClarification(
+  clarification: ProposedClarification,
+  partial: boolean,
+): NonNullable<TurnResult["clarification"]> {
+  const reason: ClarificationReason = clarification.reason ?? "OTHER";
+  const candidates: ClarificationCandidate[] = clarification.candidates ?? [];
+  return {
+    reason,
+    ...(clarification.sourceText ? { sourceText: clarification.sourceText } : {}),
+    candidates,
+    ...(partial ? { partial: true } : {}),
+  };
+}
+
+function feedbackFor(error: PatchError): string {
+  return `The previous patch was rejected with ${error.code}: ${error.message}. Return a corrected patch for the same request. Use only ids from the menu and from the current draft.`;
 }
 
 /**
@@ -228,9 +265,9 @@ export class KioskSessionService implements KioskSession {
     }
 
     const parseStart = now();
-    let proposed;
+    let outcome: ProposalOutcome;
     try {
-      proposed = await this.deps.language.proposePatch({ transcript, menu, draft: emptyDraft(), mode: "compose" });
+      outcome = await this.proposeOutcome({ transcript, menu, draft: emptyDraft(), mode: "compose" });
     } catch (error) {
       if (error instanceof ModelOutputError) {
         return this.finish({
@@ -250,10 +287,9 @@ export class KioskSessionService implements KioskSession {
       throw error;
     }
     const parseMs = now() - parseStart;
-    const applied = applyPatch(menu, emptyDraft(), proposed.patch);
-    if (!applied.ok) {
-      const replyText =
-        applied.error.code === "EMPTY_PATCH" ? COMPOSE_RETRY_REPLY : PATCH_ERROR_REPLIES[applied.error.code];
+
+    if (outcome.kind === "error") {
+      const replyText = outcome.error.code === "EMPTY_PATCH" ? COMPOSE_RETRY_REPLY : PATCH_ERROR_REPLIES[outcome.error.code];
       return this.finish({
         session,
         menu,
@@ -264,12 +300,49 @@ export class KioskSessionService implements KioskSession {
         draft: session.draft,
         persist: false,
         timings: { ...timings, parse: parseMs },
-        usage: proposed.usage,
+        usage: outcome.usage,
         warnings: [],
+        ...(outcome.clarification
+          ? { clarification: toTurnClarification(outcome.clarification, false) }
+          : {}),
       });
     }
 
-    const cart = buildCartView(menu, applied.draft);
+    if (outcome.kind === "clarify") {
+      return this.finish({
+        session,
+        menu,
+        transcript,
+        intent: "ADD_ITEM",
+        status: "clarified",
+        replyText: outcome.clarification.message,
+        draft: session.draft,
+        persist: false,
+        timings: { ...timings, parse: parseMs },
+        usage: outcome.usage,
+        warnings: [],
+        clarification: toTurnClarification(outcome.clarification, false),
+      });
+    }
+
+    const cart = buildCartView(menu, outcome.draft);
+    if (outcome.proposed.clarification) {
+      return this.finish({
+        session,
+        menu,
+        transcript,
+        intent: "ADD_ITEM",
+        status: "clarified",
+        replyText: outcome.proposed.clarification.message,
+        draft: outcome.draft,
+        persist: true,
+        timings: { ...timings, parse: parseMs },
+        usage: outcome.usage,
+        warnings: [],
+        clarification: toTurnClarification(outcome.proposed.clarification, true),
+      });
+    }
+
     return this.finish({
       session,
       menu,
@@ -277,10 +350,10 @@ export class KioskSessionService implements KioskSession {
       intent: "ADD_ITEM",
       status: "applied",
       replyText: `Order updated. Your total is ${formatMoney(cart.subtotalMinor, cart.currency)}. Tap Confirm order or say confirm.`,
-      draft: applied.draft,
+      draft: outcome.draft,
       persist: true,
       timings: { ...timings, parse: parseMs },
-      usage: proposed.usage,
+      usage: outcome.usage,
       warnings: [],
     });
   }
@@ -335,6 +408,66 @@ export class KioskSessionService implements KioskSession {
     if (!session) throw new SessionNotFoundError(sessionId);
     const menu = await this.deps.menus.get(session.menuId);
     return { session, menu };
+  }
+
+  /**
+   * Ask the language model for a patch and apply it. A patch that breaks a menu rule gets one
+   * correction round with the rejection reason as feedback. A patch may also carry a
+   * clarification, either alone or alongside clear operations that are applied first.
+   */
+  private async proposeOutcome(input: {
+    transcript: string;
+    menu: Menu;
+    draft: OrderDraft;
+    mode: PatchMode;
+  }): Promise<ProposalOutcome> {
+    const { transcript, menu, draft, mode } = input;
+    let usage: TokenUsage = ZERO_USAGE;
+    let feedback: string | undefined;
+    let pendingClarification: ProposedClarification | undefined;
+    let lastError: PatchError | undefined;
+
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const proposed = await this.deps.language.proposePatch({
+        transcript,
+        menu,
+        draft,
+        mode,
+        ...(feedback ? { feedback } : {}),
+      });
+      usage = addUsage(usage, proposed.usage);
+      if (proposed.clarification) pendingClarification = proposed.clarification;
+
+      if (proposed.patch.operations.length === 0) {
+        if (pendingClarification) {
+          return { kind: "clarify", proposed, clarification: pendingClarification, usage };
+        }
+        return {
+          kind: "error",
+          error: { code: "EMPTY_PATCH", message: "Patch has no operations" },
+          usage,
+        };
+      }
+
+      const applied = applyPatch(menu, draft, proposed.patch);
+      if (applied.ok) {
+        return {
+          kind: "applied",
+          proposed: {
+            patch: proposed.patch,
+            usage,
+            ...(pendingClarification ? { clarification: pendingClarification } : {}),
+          },
+          draft: applied.draft,
+          usage,
+        };
+      }
+      lastError = applied.error;
+      feedback = feedbackFor(applied.error);
+    }
+
+    const fallbackError = lastError ?? { code: "EMPTY_PATCH" as const, message: "Empty patch" };
+    return { kind: "error", error: fallbackError, usage, ...(pendingClarification ? { clarification: pendingClarification } : {}) };
   }
 
   private async runTurn(input: {
@@ -392,9 +525,9 @@ export class KioskSessionService implements KioskSession {
     }
 
     const parseStart = now();
-    let proposed;
+    let outcome: ProposalOutcome;
     try {
-      proposed = await this.deps.language.proposePatch({ transcript, menu, draft: session.draft });
+      outcome = await this.proposeOutcome({ transcript, menu, draft: session.draft, mode: "utterance" });
     } catch (error) {
       if (error instanceof ModelOutputError) {
         return this.finish({
@@ -414,29 +547,66 @@ export class KioskSessionService implements KioskSession {
       throw error;
     }
     const parseMs = now() - parseStart;
-    const totalUsage = addUsage(usage, proposed.usage);
-    const applied = applyPatch(menu, session.draft, proposed.patch);
-    if (!applied.ok) {
+    const totalUsage = addUsage(usage, outcome.usage);
+
+    if (outcome.kind === "error") {
       return this.finish({
         session,
         menu,
         transcript,
         intent,
         status: "clarified",
-        replyText: PATCH_ERROR_REPLIES[applied.error.code],
+        replyText: PATCH_ERROR_REPLIES[outcome.error.code],
         draft: session.draft,
         persist: false,
         timings: { ...timings, parse: parseMs },
         usage: totalUsage,
         warnings: [],
+        ...(outcome.clarification
+          ? { clarification: toTurnClarification(outcome.clarification, false) }
+          : {}),
       });
     }
 
-    const cart = buildCartView(menu, applied.draft);
+    if (outcome.kind === "clarify") {
+      return this.finish({
+        session,
+        menu,
+        transcript,
+        intent,
+        status: "clarified",
+        replyText: outcome.clarification.message,
+        draft: session.draft,
+        persist: false,
+        timings: { ...timings, parse: parseMs },
+        usage: totalUsage,
+        warnings: [],
+        clarification: toTurnClarification(outcome.clarification, false),
+      });
+    }
+
+    const cart = buildCartView(menu, outcome.draft);
+    if (outcome.proposed.clarification) {
+      return this.finish({
+        session,
+        menu,
+        transcript,
+        intent,
+        status: "clarified",
+        replyText: outcome.proposed.clarification.message,
+        draft: outcome.draft,
+        persist: true,
+        timings: { ...timings, parse: parseMs },
+        usage: totalUsage,
+        warnings: [],
+        clarification: toTurnClarification(outcome.proposed.clarification, true),
+      });
+    }
+
     const replyText =
       cart.lines.length === 0
         ? EMPTY_AFTER_CHANGE_REPLY
-        : `${summarizeApplied(menu, proposed.patch)} Your total is ${formatMoney(cart.subtotalMinor, cart.currency)}. Tap Confirm order or say confirm.`;
+        : `${summarizeApplied(menu, outcome.proposed.patch)} Your total is ${formatMoney(cart.subtotalMinor, cart.currency)}. Tap Confirm order or say confirm.`;
 
     return this.finish({
       session,
@@ -445,7 +615,7 @@ export class KioskSessionService implements KioskSession {
       intent,
       status: "applied",
       replyText,
-      draft: applied.draft,
+      draft: outcome.draft,
       persist: true,
       timings: { ...timings, parse: parseMs },
       usage: totalUsage,
@@ -547,6 +717,7 @@ export class KioskSessionService implements KioskSession {
     };
     if (replyAudio) result.replyAudio = replyAudio;
     if (input.order) result.order = input.order;
+    if (input.clarification) result.clarification = input.clarification;
     return result;
   }
 }

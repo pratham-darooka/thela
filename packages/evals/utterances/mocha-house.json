@@ -9,11 +9,22 @@
           "say": "I'd like a large oat milk latte",
           "status": "applied",
           "intent": "ADD_ITEM",
-          "cart": [{ "itemId": "hot-latte", "quantity": 1, "optionIds": ["large", "oat"] }],
+          "cart": [
+            {
+              "itemId": "hot-latte",
+              "quantity": 1,
+              "optionIds": [
+                "large",
+                "oat"
+              ]
+            }
+          ],
           "subtotalMinor": 36000
         }
       ],
-      "confirm": { "totalMinor": 36000 }
+      "confirm": {
+        "totalMinor": 36000
+      }
     },
     {
       "id": "add-shot-and-quantity",
@@ -22,19 +33,48 @@
         {
           "say": "I'd like a large oat milk latte",
           "status": "applied",
-          "cart": [{ "itemId": "hot-latte", "quantity": 1, "optionIds": ["large", "oat"] }],
+          "cart": [
+            {
+              "itemId": "hot-latte",
+              "quantity": 1,
+              "optionIds": [
+                "large",
+                "oat"
+              ]
+            }
+          ],
           "subtotalMinor": 36000
         },
         {
           "say": "Add an extra shot",
           "status": "applied",
-          "cart": [{ "itemId": "hot-latte", "quantity": 1, "optionIds": ["large", "oat", "extra-shot"] }],
+          "cart": [
+            {
+              "itemId": "hot-latte",
+              "quantity": 1,
+              "optionIds": [
+                "large",
+                "oat",
+                "extra-shot"
+              ]
+            }
+          ],
           "subtotalMinor": 40000
         },
         {
           "say": "Make it two",
           "status": "applied",
-          "cart": [{ "itemId": "hot-latte", "quantity": 2, "optionIds": ["large", "oat", "extra-shot"] }],
+          "cart": [
+            {
+              "itemId": "hot-latte",
+              "quantity": 2,
+              "optionIds": [
+                "large",
+                "oat",
+                "extra-shot"
+              ]
+            }
+          ],
           "subtotalMinor": 80000
         }
       ]
@@ -46,22 +86,46 @@
         {
           "say": "I'll take a brownie",
           "status": "applied",
-          "cart": [{ "itemId": "chocolate-brownie", "quantity": 1, "optionIds": [] }],
+          "cart": [
+            {
+              "itemId": "chocolate-brownie",
+              "quantity": 1,
+              "optionIds": []
+            }
+          ],
           "subtotalMinor": 18000
         },
         {
           "say": "I'd like a masala chai",
           "status": "applied",
           "cart": [
-            { "itemId": "chocolate-brownie", "quantity": 1, "optionIds": [] },
-            { "itemId": "masala-chai", "quantity": 1, "optionIds": ["medium"] }
+            {
+              "itemId": "chocolate-brownie",
+              "quantity": 1,
+              "optionIds": []
+            },
+            {
+              "itemId": "masala-chai",
+              "quantity": 1,
+              "optionIds": [
+                "medium"
+              ]
+            }
           ],
           "subtotalMinor": 34000
         },
         {
           "say": "Remove the brownie",
           "status": "applied",
-          "cart": [{ "itemId": "masala-chai", "quantity": 1, "optionIds": ["medium"] }],
+          "cart": [
+            {
+              "itemId": "masala-chai",
+              "quantity": 1,
+              "optionIds": [
+                "medium"
+              ]
+            }
+          ],
           "subtotalMinor": 16000
         }
       ]
@@ -73,13 +137,31 @@
         {
           "say": "I'd like a hot latte",
           "status": "applied",
-          "cart": [{ "itemId": "hot-latte", "quantity": 1, "optionIds": ["medium", "whole"] }],
+          "cart": [
+            {
+              "itemId": "hot-latte",
+              "quantity": 1,
+              "optionIds": [
+                "medium",
+                "whole"
+              ]
+            }
+          ],
           "subtotalMinor": 28000
         },
         {
           "say": "Another latte",
           "status": "applied",
-          "cart": [{ "itemId": "hot-latte", "quantity": 2, "optionIds": ["medium", "whole"] }],
+          "cart": [
+            {
+              "itemId": "hot-latte",
+              "quantity": 2,
+              "optionIds": [
+                "medium",
+                "whole"
+              ]
+            }
+          ],
           "subtotalMinor": 56000
         }
       ]
@@ -91,15 +173,33 @@
         {
           "say": "I'd like a masala chai",
           "status": "applied",
-          "cart": [{ "itemId": "masala-chai", "quantity": 1, "optionIds": ["medium"] }],
+          "cart": [
+            {
+              "itemId": "masala-chai",
+              "quantity": 1,
+              "optionIds": [
+                "medium"
+              ]
+            }
+          ],
           "subtotalMinor": 16000
         },
         {
           "say": "I'll take an almond croissant",
           "status": "applied",
           "cart": [
-            { "itemId": "masala-chai", "quantity": 1, "optionIds": ["medium"] },
-            { "itemId": "almond-croissant", "quantity": 1, "optionIds": [] }
+            {
+              "itemId": "masala-chai",
+              "quantity": 1,
+              "optionIds": [
+                "medium"
+              ]
+            },
+            {
+              "itemId": "almond-croissant",
+              "quantity": 1,
+              "optionIds": []
+            }
           ],
           "subtotalMinor": 38000
         },
@@ -119,7 +219,16 @@
         {
           "say": "I'd like a mocha",
           "status": "applied",
-          "cart": [{ "itemId": "mocha", "quantity": 1, "optionIds": ["medium", "whole"] }],
+          "cart": [
+            {
+              "itemId": "mocha",
+              "quantity": 1,
+              "optionIds": [
+                "medium",
+                "whole"
+              ]
+            }
+          ],
           "subtotalMinor": 34000
         },
         {
@@ -150,13 +259,30 @@
         {
           "say": "I'd like a cold brew",
           "status": "applied",
-          "cart": [{ "itemId": "cold-brew", "quantity": 1, "optionIds": ["medium"] }],
+          "cart": [
+            {
+              "itemId": "cold-brew",
+              "quantity": 1,
+              "optionIds": [
+                "medium"
+              ]
+            }
+          ],
           "subtotalMinor": 29000
         },
         {
           "say": "Add vanilla syrup",
           "status": "applied",
-          "cart": [{ "itemId": "cold-brew", "quantity": 1, "optionIds": ["medium", "vanilla"] }],
+          "cart": [
+            {
+              "itemId": "cold-brew",
+              "quantity": 1,
+              "optionIds": [
+                "medium",
+                "vanilla"
+              ]
+            }
+          ],
           "subtotalMinor": 32000
         }
       ]
@@ -168,36 +294,210 @@
         {
           "say": "I'd like a mocha with vanilla and caramel",
           "status": "applied",
-          "cart": [{ "itemId": "mocha", "quantity": 1, "optionIds": ["medium", "whole", "vanilla", "caramel"] }],
+          "cart": [
+            {
+              "itemId": "mocha",
+              "quantity": 1,
+              "optionIds": [
+                "medium",
+                "whole",
+                "vanilla",
+                "caramel"
+              ]
+            }
+          ],
           "subtotalMinor": 40000
         },
         {
           "say": "without caramel",
           "status": "applied",
           "intent": "REMOVE_ITEM",
-          "cart": [{ "itemId": "mocha", "quantity": 1, "optionIds": ["medium", "whole", "vanilla"] }],
+          "cart": [
+            {
+              "itemId": "mocha",
+              "quantity": 1,
+              "optionIds": [
+                "medium",
+                "whole",
+                "vanilla"
+              ]
+            }
+          ],
           "subtotalMinor": 37000
         },
         {
           "say": "make it a large mocha",
           "status": "applied",
           "intent": "MODIFY_ITEM",
-          "cart": [{ "itemId": "mocha", "quantity": 1, "optionIds": ["large", "whole", "vanilla"] }],
+          "cart": [
+            {
+              "itemId": "mocha",
+              "quantity": 1,
+              "optionIds": [
+                "large",
+                "whole",
+                "vanilla"
+              ]
+            }
+          ],
           "subtotalMinor": 41000
         }
       ]
     },
     {
-      "id": "multi-item-clarified",
-      "description": "The local parser asks for one item at a time.",
+      "id": "multi-item-applied",
+      "description": "Two items in one spoken sentence apply in order.",
       "turns": [
         {
           "say": "I'll take a latte and a brownie",
-          "status": "clarified",
-          "cart": [],
-          "subtotalMinor": 0
+          "status": "applied",
+          "intent": "ADD_ITEM",
+          "cart": [
+            {
+              "itemId": "hot-latte",
+              "quantity": 1,
+              "optionIds": [
+                "medium",
+                "whole"
+              ]
+            },
+            {
+              "itemId": "chocolate-brownie",
+              "quantity": 1,
+              "optionIds": []
+            }
+          ],
+          "subtotalMinor": 46000
+        }
+      ],
+      "confirm": {
+        "totalMinor": 46000
+      }
+    },
+    {
+      "id": "hinglish-latte",
+      "description": "A Hindi number before a latte phrase keeps every option.",
+      "turns": [
+        {
+          "say": "ek large oat milk latte",
+          "status": "applied",
+          "cart": [
+            {
+              "itemId": "hot-latte",
+              "quantity": 1,
+              "optionIds": [
+                "large",
+                "oat"
+              ]
+            }
+          ],
+          "subtotalMinor": 36000
         }
       ]
+    },
+    {
+      "id": "typo-brownie",
+      "description": "A misspelled dish name still resolves when one dish fits.",
+      "turns": [
+        {
+          "say": "a chocolat brownie",
+          "status": "applied",
+          "intent": "ADD_ITEM",
+          "cart": [
+            {
+              "itemId": "chocolate-brownie",
+              "quantity": 1,
+              "optionIds": []
+            }
+          ],
+          "subtotalMinor": 18000
+        }
+      ]
+    },
+    {
+      "id": "ambiguous-coffee",
+      "description": "A generic coffee request asks between Cold Brew and Filter Coffee, then applies the pick.",
+      "turns": [
+        {
+          "say": "I want a coffee",
+          "status": "clarified",
+          "cart": [],
+          "subtotalMinor": 0,
+          "clarification": {
+            "reason": "AMBIGUOUS_ITEM",
+            "sourceText": "coffee",
+            "candidateItemIds": [
+              "cold-brew",
+              "filter-coffee"
+            ],
+            "partial": false
+          }
+        },
+        {
+          "say": "Cold Brew",
+          "status": "applied",
+          "intent": "ADD_ITEM",
+          "cart": [
+            {
+              "itemId": "cold-brew",
+              "quantity": 1,
+              "optionIds": [
+                "medium"
+              ]
+            }
+          ],
+          "subtotalMinor": 29000
+        }
+      ]
+    },
+    {
+      "id": "partial-order-unknown-item",
+      "description": "A clear item applies while an unknown item gets a targeted question, then the order continues.",
+      "turns": [
+        {
+          "say": "I'll take a masala chai and a pizza",
+          "status": "clarified",
+          "cart": [
+            {
+              "itemId": "masala-chai",
+              "quantity": 1,
+              "optionIds": [
+                "medium"
+              ]
+            }
+          ],
+          "subtotalMinor": 16000,
+          "clarification": {
+            "reason": "UNKNOWN_ITEM",
+            "sourceText": "pizza",
+            "candidateItemIds": [],
+            "partial": true
+          }
+        },
+        {
+          "say": "Add a brownie",
+          "status": "applied",
+          "intent": "ADD_ITEM",
+          "cart": [
+            {
+              "itemId": "masala-chai",
+              "quantity": 1,
+              "optionIds": [
+                "medium"
+              ]
+            },
+            {
+              "itemId": "chocolate-brownie",
+              "quantity": 1,
+              "optionIds": []
+            }
+          ],
+          "subtotalMinor": 34000
+        }
+      ],
+      "confirm": {
+        "totalMinor": 34000
+      }
     }
   ]
 }

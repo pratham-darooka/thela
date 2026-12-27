@@ -1,5 +1,21 @@
-import type { CartView, Intent, Menu, TokenUsage, TurnResult, TurnStatus, TurnTimings } from "@thela/core";
+import type {
+  CartView,
+  ClarificationReason,
+  Intent,
+  Menu,
+  TokenUsage,
+  TurnResult,
+  TurnStatus,
+  TurnTimings,
+} from "@thela/core";
 import type { MenuSummary } from "./types";
+
+export type TurnClarificationJson = {
+  reason: ClarificationReason;
+  sourceText?: string;
+  candidates: Array<{ id: string; label: string; phrase: string }>;
+  partial?: boolean;
+};
 
 export type TurnAudioJson = {
   base64: string;
@@ -15,6 +31,7 @@ export type TurnJson = {
   replyText: string;
   replyAudio?: TurnAudioJson;
   order?: { externalId: string; totalMinor: number; currency: string };
+  clarification?: TurnClarificationJson;
   timingsMs: TurnTimings;
   usage: TokenUsage;
   warnings: string[];
@@ -63,6 +80,7 @@ export function serializeTurn(result: TurnResult): TurnJson {
     json.replyAudio = { base64: encodeBase64(result.replyAudio.bytes), mimeType: result.replyAudio.mimeType };
   }
   if (result.order) json.order = result.order;
+  if (result.clarification) json.clarification = result.clarification;
   return json;
 }
 
