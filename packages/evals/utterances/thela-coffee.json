@@ -100,21 +100,21 @@
       ]
     },
     {
-      "id": "ristretto-shot-and-quantity",
-      "description": "Change the espresso style and add a shot before doubling the line.",
+      "id": "ristretto-and-quantity",
+      "description": "Choose a ristretto and double the line.",
       "turns": [
         {
-          "say": "An espresso with ristretto and an extra shot",
+          "say": "An espresso with ristretto",
           "status": "applied",
           "intent": "ADD_ITEM",
           "cart": [
             {
               "itemId": "espresso",
               "quantity": 1,
-              "optionIds": ["style-ristretto", "extra-espresso-shot"]
+              "optionIds": ["style-ristretto"]
             }
           ],
-          "subtotalMinor": 21000
+          "subtotalMinor": 16000
         },
         {
           "say": "Make it two",
@@ -124,10 +124,10 @@
             {
               "itemId": "espresso",
               "quantity": 2,
-              "optionIds": ["style-ristretto", "extra-espresso-shot"]
+              "optionIds": ["style-ristretto"]
             }
           ],
-          "subtotalMinor": 42000
+          "subtotalMinor": 32000
         }
       ]
     },

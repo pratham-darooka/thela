@@ -36,8 +36,12 @@ describe("Thela Coffee menu", () => {
     ]);
     for (const item of menu.items) {
       expect(item.priceMinor).toBeGreaterThan(0);
-      expect(groupsForItem(menu, item).length).toBeGreaterThanOrEqual(2);
+      expect(groupsForItem(menu, item).length).toBeGreaterThanOrEqual(1);
     }
+    const espresso = menu.items.find((item) => item.id === "espresso");
+    if (!espresso) throw new Error("missing espresso");
+    const espressoOptions = groupsForItem(menu, espresso).flatMap((group) => group.options.map((option) => option.name));
+    expect(espressoOptions).not.toContain("Extra Shot");
   });
 
   for (const item of menu.items) {

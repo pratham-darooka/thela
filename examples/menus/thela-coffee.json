@@ -85,15 +85,6 @@
       ]
     },
     {
-      "id": "espresso-extras",
-      "name": "Extras",
-      "min": 0,
-      "max": 1,
-      "options": [
-        { "id": "extra-espresso-shot", "name": "Extra Shot", "aliases": ["extra shot", "extra espresso shot", "more espresso"], "priceDeltaMinor": 5000, "available": true }
-      ]
-    },
-    {
       "id": "milk-extras",
       "name": "Extras",
       "min": 0,
@@ -136,7 +127,7 @@
       "aliases": ["espresso", "doppio", "ristretto"],
       "priceMinor": 16000,
       "available": true,
-      "optionGroupIds": ["espresso-style", "espresso-extras"]
+      "optionGroupIds": ["espresso-style"]
     },
     {
       "id": "flat-white",

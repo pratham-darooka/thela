@@ -66,7 +66,7 @@ The counter shows `Live preview` on the slip while a live voice partial is parse
 
 | Drink | Base | Customisations |
 | --- | --- | --- |
-| Espresso | ₹160 | Doppio or Ristretto. Extra shot +₹50. |
+| Espresso | ₹160 | Doppio or Ristretto. |
 | Flat White | ₹260 | 8 oz or 12 oz +₹60. Whole, oat +₹50, or skim milk. No, light, or regular sugar. Extra shot +₹50, vanilla +₹40, cinnamon +₹20. |
 | Cappuccino | ₹240 | Size, milk, sugar, and extras. |
 | Caffè Mocha | ₹290 | Size, milk, dark or white chocolate +₹20, and sugar. |

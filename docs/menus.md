@@ -124,11 +124,11 @@ Prices are integers in minor units. `priceDeltaMinor` can be negative, for examp
 
 ## Default demo menu: Thela Coffee
 
-`examples/menus/thela-coffee.json` is the fictional coffee counter used by the website and `/kiosk`. It has 5 drinks, 11 option groups, and 27 options.
+`examples/menus/thela-coffee.json` is the fictional coffee counter used by the website and `/kiosk`. It has 5 drinks, 10 option groups, and 26 options.
 
 | Drink | Base | Option groups |
 | --- | --- | --- |
-| Espresso | ₹160 | Style (Doppio or Ristretto), Extras (Extra Shot +₹50) |
+| Espresso | ₹160 | Style (Doppio or Ristretto) |
 | Flat White | ₹260 | Size (8 or 12 oz +₹60), Milk (Whole, Oat +₹50, Skim), Sugar (No, Light, Regular), Extras (Extra Shot +₹50, Vanilla +₹40, Cinnamon +₹20) |
 | Cappuccino | ₹240 | The same hot size, milk, sugar, and extras groups |
 | Caffè Mocha | ₹290 | Hot size, milk, Chocolate (Dark or White +₹20), sugar |
