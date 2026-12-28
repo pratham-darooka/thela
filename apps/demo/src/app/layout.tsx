@@ -1,17 +1,24 @@
 import "./globals.css";
 import type { Metadata, Viewport } from "next";
-import { Allura, Geist, Onest, Space_Mono } from "next/font/google";
+import { Fraunces, Hanken_Grotesk, Space_Mono } from "next/font/google";
 import type { ReactNode } from "react";
 
-const geist = Geist({ subsets: ["latin"], variable: "--font-geist", display: "swap" });
-const onest = Onest({ subsets: ["latin"], variable: "--font-onest", display: "swap" });
+const fraunces = Fraunces({
+  subsets: ["latin"],
+  variable: "--font-fraunces",
+  display: "swap",
+});
+const hanken = Hanken_Grotesk({
+  subsets: ["latin"],
+  variable: "--font-hanken",
+  display: "swap",
+});
 const spaceMono = Space_Mono({
   subsets: ["latin"],
   weight: ["400", "700"],
   variable: "--font-space-mono",
   display: "swap",
 });
-const allura = Allura({ subsets: ["latin"], weight: "400", variable: "--font-allura", display: "swap" });
 
 function siteUrl(): URL {
   const explicit = process.env.NEXT_PUBLIC_SITE_URL;
@@ -22,38 +29,38 @@ function siteUrl(): URL {
 }
 
 const DESCRIPTION =
-  "The open-source voice layer for restaurant kiosks. Say it once. Watch the order build on one live order pad and one live order slip.";
+  "A small coffee counter and live demo of Thela, the open-source voice ordering layer. Five drinks, real customisations, one slip that prints as you speak.";
 
 export const metadata: Metadata = {
   metadataBase: siteUrl(),
-  applicationName: "Thela",
+  applicationName: "Thela Coffee",
   title: {
-    default: "Thela · Voice ordering for restaurant kiosks",
-    template: "%s · Thela",
+    default: "Thela Coffee · Coffee, ordered out loud.",
+    template: "%s · Thela Coffee",
   },
   description: DESCRIPTION,
   openGraph: {
     type: "website",
-    siteName: "Thela",
-    title: "Thela · Say it once. Watch the order build.",
+    siteName: "Thela Coffee",
+    title: "Thela Coffee · Coffee, ordered out loud.",
     description: DESCRIPTION,
     url: "/",
   },
   twitter: {
     card: "summary_large_image",
-    title: "Thela · Say it once. Watch the order build.",
+    title: "Thela Coffee · Coffee, ordered out loud.",
     description: DESCRIPTION,
   },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#070707",
-  colorScheme: "dark",
+  themeColor: "#1b1410",
+  colorScheme: "light",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={`${geist.variable} ${onest.variable} ${spaceMono.variable} ${allura.variable}`}>
+    <html lang="en" className={`${fraunces.variable} ${hanken.variable} ${spaceMono.variable}`}>
       <body>{children}</body>
     </html>
   );

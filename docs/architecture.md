@@ -43,7 +43,7 @@ flowchart LR
 | `packages/core` | Domain types, `parseMenu`, `applyPatch`, `buildCartView`, ports, `KioskSessionService`, `MenuImportService`, `buildMenuFromDraft` |
 | `packages/adapters` | Sarvam REST and realtime speech to text, voice stream relay, text to speech, Jev, ElevenLabs, LLM parser, LLM menu drafter, file menu catalog, in-memory store and sink, local rule-based router and parser, menu file reader, import CLI |
 | `packages/evals` | Utterance files, runner, report formatter, CLI |
-| `apps/demo` | Next.js 16 landing page and kiosk, API routes, runtime wiring, Night Counter UI |
+| `apps/demo` | Next.js 16 editorial coffee counter, `/kiosk`, API routes, local WebSocket server, runtime wiring, Thela Coffee UI |
 
 ## One voice or typed utterance
 
@@ -190,13 +190,13 @@ Errors return `{ "error": { "code", "message" } }` with a user-safe message. Pro
 
 ## Demo UI
 
-- The design system is **Night Counter**: a street-cart counter at night, black canvas, warm paper slips, and one marigold accent. Dark is the default. The kiosk also has a tuned day theme.
-- Tokens live in `apps/demo/src/app/globals.css` and map to Tailwind v4 utilities: canvas `#070707`, surface `#111111`, marigold `#FFB43A`, paper `#F2F0EA`, ink `#111111`, and `--accent-ink` `#8A5316` for accent text on paper. Never use marigold as text on paper.
-- Fonts load through `next/font`: Geist for display headlines, Onest for body, Space Mono for labels and receipts, and Allura for one script word per surface.
-- Primitives come from `apps/demo/src/components/ui` (the shadcn/ui pattern on Radix). Motion drives reveals, the odometer numbers, the slip lines, and the confirmation stamp. Icons come from `lucide-react`.
-- `apps/demo/src/components/kiosk/order-slip.tsx` is the live paper slip in three states: empty, building, and confirmed. It uses real buttons, a barcode, a torn edge, and odometer totals from `RollingNumber`. During live voice it can show a dry-run cart with the `Live preview` label, while Confirm remains disabled.
-- `apps/demo/src/components/landing/` holds the marketing page at `/`: hero with the 3D cart, ticker band, embedded kiosk (`/kiosk` is the full-screen kiosk), sticky printer scene, menu import steps, proof stats, paper call-to-action, and footer.
-- The 3D cart in `apps/demo/src/components/three/` uses `three` and `@react-three/fiber`. It loads after hydration, pauses offscreen, and falls back to a flat SVG cart for reduced motion, data saver, and missing WebGL.
-- The landing slip is built from the active menu by `buildShowcaseReceipt` through `applyPatch` and `buildCartView`, so it never carries hard-coded prices.
-- The kiosk supports keyboard flow, visible focus rings, screen-reader status messages, clarification candidate chips, and kitchen notes on the slip. All motion respects `prefers-reduced-motion`.
+- The design system is **Thela Coffee**: a high-end editorial counter. A dark walnut room (`#1B1410`, `#15100C`) holds the hero and closing band. A lit limestone counter (`#EAE0D1`) holds the menu, order pad, and paper slip. Espresso ink (`#221913`) carries light-surface text, ivory (`#F3E9DA`) carries dark-surface text, and brass (`#C6975A`, `#7A5326` on light) is the only accent.
+- Tokens live in `apps/demo/src/app/globals.css` and map to Tailwind v4 utilities. Labels stay sentence case. There are no tracked capitals, eyebrows, gradients, glows, or emoji icons.
+- Fonts load through `next/font/google`: Fraunces for display and drink names, Hanken Grotesk for controls and body copy, and Space Mono only for prices, receipt metadata, and order numbers.
+- `apps/demo/src/components/coffee/coffee-site.tsx` is the page at `/`: quiet header, dark hero with copy and a pointer-reactive Hairline `Sieve` brewer, lit stone counter, closing open-source band, and credits footer.
+- `apps/demo/src/components/coffee/coffee-counter.tsx` holds the shared state machine for the home page and `/kiosk`. It renders `CoffeeMenu` (inline accordion with native radio and checkbox controls, price deltas, quantity, and a live Add total), the open order pad, suggestions, clarifications, and `OrderSlip`.
+- `apps/demo/src/components/coffee/coffee-menu.tsx` turns a configured drink into a pad phrase through `apps/demo/src/lib/coffee.ts`. Add writes that phrase into the same pad path as typing, so prices and menu rules still come from core. Tests in `apps/demo/test/coffee.test.ts` prove every option round-trips through the local parser.
+- `apps/demo/src/components/coffee/order-slip.tsx` is the only raised object: an ivory paper slip with a torn edge, deterministic barcode, odometer totals, `Live preview` state, and confirmation stamp. Its labels are sentence case and its meta shows `Counter 01`, not tracked caps.
+- Primitives live in `apps/demo/src/components/ui` on Radix. Motion drives the slip lines, odometer numbers, and confirmation stamp. All motion respects `prefers-reduced-motion`.
+- The counter supports keyboard flow, visible focus rings, native radio-group keyboard navigation, screen-reader status messages, clarification candidate buttons, a fixed mobile total bar that hides while the inline slip is on screen, and the paper slip sheet on phones. `21st check` reported no errors on the new UI files.
 - Numbers in page copy (tests, evals, keys) must match the repository. Update them when the suites change.

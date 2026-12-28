@@ -638,6 +638,21 @@ function findOptionTarget(
   return undefined;
 }
 
+/** Option aliases that begin with "no" choose that option instead of triggering removal. */
+function negatedOptionMatches(text: string, matches: AliasMatch[]): AliasMatch[] {
+  return matches.filter((match) => /^no\s+/u.test(text.slice(match.start, match.end)));
+}
+
+function findNegatedOptionTarget(menu: Menu, draft: OrderDraft, text: string): OptionTarget | undefined {
+  for (let index = draft.lines.length - 1; index >= 0; index -= 1) {
+    const line = draft.lines[index];
+    if (!line) continue;
+    const matches = negatedOptionMatches(text, optionMatchesForLine(menu, line, text));
+    if (matches.length > 0) return { line, optionIds: matches.map((match) => match.id) };
+  }
+  return undefined;
+}
+
 function parseDraft(menu: Menu, draft: OrderDraft, transcript: string): OrderPatch {
   const text = normalize(transcript);
   if (text.length === 0) throw new ModelOutputError("rule-based-parser", "empty transcript");
@@ -645,7 +660,24 @@ function parseDraft(menu: Menu, draft: OrderDraft, transcript: string): OrderPat
   const approx: ApproximateResolution =
     parsed.itemMatches.length === 0 ? resolveApproximateItem(menu, text) : { kind: "none", suggestions: [] };
 
-  if (REMOVE_START.test(text) || REMOVE_INLINE.test(text)) {
+  // "No ice" and "no sugar" are option choices when the menu names those options. Only an explicit
+  // remove verb ("remove", "cancel", "without") overrides them.
+  const explicitRemove = REMOVE_START.test(text);
+  const namedItemMatch =
+    parsed.itemMatches.length === 1 ? parsed.itemMatches[0] : parsed.itemMatches.length === 0 && approx.kind === "match" ? approx.match : undefined;
+  if (!explicitRemove && !namedItemMatch) {
+    const negatedTarget = findNegatedOptionTarget(menu, draft, text);
+    if (negatedTarget) return { operations: buildOptionOps(menu, negatedTarget.line, negatedTarget.optionIds, "add") };
+  }
+  let selectsNegatedOption = false;
+  if (!explicitRemove && REMOVE_INLINE.test(text) && namedItemMatch) {
+    const primaryItem = menu.items.find((candidate) => candidate.id === namedItemMatch.id);
+    if (primaryItem) {
+      const options = optionMatchesForItem(menu, primaryItem, text, [namedItemMatch]);
+      selectsNegatedOption = negatedOptionMatches(text, options).length > 0;
+    }
+  }
+  if ((explicitRemove || REMOVE_INLINE.test(text)) && !selectsNegatedOption) {
     return handleRemove(menu, draft, parsed, approx);
   }
 

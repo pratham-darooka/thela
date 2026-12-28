@@ -5,28 +5,27 @@ import type { ButtonHTMLAttributes } from "react";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full font-mono font-bold uppercase leading-none tracking-[0.13em] transition-[background-color,border-color,color,transform,opacity] duration-200 ease-[var(--ease-out)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:pointer-events-none disabled:opacity-40 aria-disabled:pointer-events-none aria-disabled:opacity-40 active:scale-[0.985] [&_svg]:shrink-0",
+  "inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-[6px] font-sans font-medium leading-none tracking-[-0.005em] transition-[background-color,border-color,color,transform,opacity] duration-200 ease-[var(--ease-out)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--focus)] disabled:pointer-events-none disabled:opacity-40 aria-disabled:pointer-events-none aria-disabled:opacity-40 active:scale-[0.99] [&_svg]:shrink-0",
   {
     variants: {
       variant: {
-        primary: "bg-marigold text-on-marigold hover:bg-[#ffc35f]",
-        secondary:
-          "border border-line-strong bg-transparent text-fg hover:border-fg/60 hover:bg-white/[0.06]",
-        ghost: "bg-transparent text-fg-muted hover:bg-white/[0.06] hover:text-fg",
-        paper: "bg-ink text-paper hover:bg-[#242422]",
-        paperGhost: "bg-transparent text-ink/70 hover:bg-ink/[0.06] hover:text-ink",
-        paperOutline: "border border-ink/35 bg-transparent text-ink hover:border-ink hover:bg-ink/[0.05]",
+        ivory: "bg-ivory text-walnut hover:bg-white",
+        outlineIvory: "border border-ivory-line-strong bg-transparent text-ivory hover:border-ivory hover:bg-white/[0.06]",
+        ghostIvory: "bg-transparent text-ivory-muted hover:bg-white/[0.06] hover:text-ivory",
+        ink: "bg-espresso text-ivory hover:bg-espresso-hover",
+        outlineInk: "border border-ink-line-strong bg-transparent text-espresso hover:border-espresso hover:bg-espresso/[0.05]",
+        ghostInk: "bg-transparent text-ink-muted hover:bg-espresso/[0.06] hover:text-espresso",
       },
       size: {
-        xs: "h-8 gap-1.5 px-3 text-[10px]",
-        sm: "h-9 px-4 text-[10.5px]",
-        md: "h-11 px-5 text-[11px]",
-        lg: "h-12 px-6 text-xs",
+        xs: "h-8 gap-1.5 px-3 text-[12px]",
+        sm: "h-10 px-4 text-[13px]",
+        md: "h-11 px-5 text-[14px]",
+        lg: "h-12 px-6 text-[15px]",
         icon: "size-11 p-0",
         iconSm: "size-9 p-0",
       },
     },
-    defaultVariants: { variant: "primary", size: "md" },
+    defaultVariants: { variant: "ink", size: "md" },
   },
 );
 

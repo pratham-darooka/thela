@@ -1,0 +1,182 @@
+{
+  "id": "thela-coffee",
+  "name": "Thela Coffee",
+  "currency": "INR",
+  "optionGroups": [
+    {
+      "id": "espresso-style",
+      "name": "Style",
+      "min": 1,
+      "max": 1,
+      "defaultOptionId": "style-doppio",
+      "options": [
+        { "id": "style-doppio", "name": "Doppio", "aliases": ["doppio", "double shot", "double"], "priceDeltaMinor": 0, "available": true },
+        { "id": "style-ristretto", "name": "Ristretto", "aliases": ["ristretto", "short shot"], "priceDeltaMinor": 0, "available": true }
+      ]
+    },
+    {
+      "id": "size-hot",
+      "name": "Size",
+      "min": 1,
+      "max": 1,
+      "defaultOptionId": "size-8oz",
+      "options": [
+        { "id": "size-8oz", "name": "8 oz", "aliases": ["8 oz", "8oz", "eight ounce", "small", "regular"], "priceDeltaMinor": 0, "available": true },
+        { "id": "size-12oz", "name": "12 oz", "aliases": ["12 oz", "12oz", "twelve ounce", "large", "big"], "priceDeltaMinor": 6000, "available": true }
+      ]
+    },
+    {
+      "id": "size-cold",
+      "name": "Size",
+      "min": 1,
+      "max": 1,
+      "defaultOptionId": "size-300ml",
+      "options": [
+        { "id": "size-300ml", "name": "300 ml", "aliases": ["300 ml", "300ml", "small", "regular"], "priceDeltaMinor": 0, "available": true },
+        { "id": "size-450ml", "name": "450 ml", "aliases": ["450 ml", "450ml", "large", "big"], "priceDeltaMinor": 8000, "available": true }
+      ]
+    },
+    {
+      "id": "milk-hot",
+      "name": "Milk",
+      "min": 1,
+      "max": 1,
+      "defaultOptionId": "milk-whole",
+      "options": [
+        { "id": "milk-whole", "name": "Whole Milk", "aliases": ["whole milk", "whole", "regular milk", "dairy"], "priceDeltaMinor": 0, "available": true },
+        { "id": "milk-oat", "name": "Oat Milk", "aliases": ["oat milk", "oat"], "priceDeltaMinor": 5000, "available": true },
+        { "id": "milk-skim", "name": "Skim Milk", "aliases": ["skim milk", "skim"], "priceDeltaMinor": 0, "available": true }
+      ]
+    },
+    {
+      "id": "milk-cold",
+      "name": "Milk",
+      "min": 1,
+      "max": 1,
+      "defaultOptionId": "cold-milk-none",
+      "options": [
+        { "id": "cold-milk-none", "name": "No Milk", "aliases": ["no milk", "black", "without milk"], "priceDeltaMinor": 0, "available": true },
+        { "id": "cold-milk-whole", "name": "Whole Milk", "aliases": ["whole milk", "whole", "dairy"], "priceDeltaMinor": 3000, "available": true },
+        { "id": "cold-milk-oat", "name": "Oat Milk", "aliases": ["oat milk", "oat"], "priceDeltaMinor": 5000, "available": true }
+      ]
+    },
+    {
+      "id": "ice",
+      "name": "Ice",
+      "min": 1,
+      "max": 1,
+      "defaultOptionId": "ice-regular",
+      "options": [
+        { "id": "ice-regular", "name": "Regular Ice", "aliases": ["regular ice", "ice"], "priceDeltaMinor": 0, "available": true },
+        { "id": "ice-less", "name": "Less Ice", "aliases": ["less ice", "light ice", "little ice"], "priceDeltaMinor": 0, "available": true },
+        { "id": "ice-none", "name": "No Ice", "aliases": ["no ice", "without ice"], "priceDeltaMinor": 0, "available": true }
+      ]
+    },
+    {
+      "id": "sweetness",
+      "name": "Sweetness",
+      "min": 1,
+      "max": 1,
+      "defaultOptionId": "sweet-none",
+      "options": [
+        { "id": "sweet-none", "name": "No Sugar", "aliases": ["no sugar", "unsweetened", "no sweetener", "none"], "priceDeltaMinor": 0, "available": true },
+        { "id": "sweet-light", "name": "Light Sugar", "aliases": ["light sugar", "light sweetness", "less sugar", "light"], "priceDeltaMinor": 0, "available": true },
+        { "id": "sweet-regular", "name": "Regular Sugar", "aliases": ["regular sugar", "regular sweetness", "normal sugar", "sugar"], "priceDeltaMinor": 0, "available": true }
+      ]
+    },
+    {
+      "id": "espresso-extras",
+      "name": "Extras",
+      "min": 0,
+      "max": 1,
+      "options": [
+        { "id": "extra-espresso-shot", "name": "Extra Shot", "aliases": ["extra shot", "extra espresso shot", "more espresso"], "priceDeltaMinor": 5000, "available": true }
+      ]
+    },
+    {
+      "id": "milk-extras",
+      "name": "Extras",
+      "min": 0,
+      "max": 3,
+      "options": [
+        { "id": "extra-milk-shot", "name": "Extra Shot", "aliases": ["extra shot", "espresso shot", "more espresso"], "priceDeltaMinor": 5000, "available": true },
+        { "id": "vanilla-syrup", "name": "Vanilla Syrup", "aliases": ["vanilla syrup", "vanilla"], "priceDeltaMinor": 4000, "available": true },
+        { "id": "cinnamon-dust", "name": "Cinnamon", "aliases": ["cinnamon", "cinnamon dust"], "priceDeltaMinor": 2000, "available": true }
+      ]
+    },
+    {
+      "id": "chocolate",
+      "name": "Chocolate",
+      "min": 1,
+      "max": 1,
+      "defaultOptionId": "choc-dark",
+      "options": [
+        { "id": "choc-dark", "name": "Dark Chocolate", "aliases": ["dark chocolate", "dark 60%", "dark"], "priceDeltaMinor": 0, "available": true },
+        { "id": "choc-white", "name": "White Chocolate", "aliases": ["white chocolate", "white"], "priceDeltaMinor": 2000, "available": true }
+      ]
+    },
+    {
+      "id": "cold-additions",
+      "name": "Extras",
+      "min": 0,
+      "max": 2,
+      "options": [
+        { "id": "cold-foam", "name": "Cold Foam", "aliases": ["cold foam", "foam"], "priceDeltaMinor": 6000, "available": true },
+        { "id": "extra-cold-shot", "name": "Extra Shot", "aliases": ["extra shot", "espresso shot"], "priceDeltaMinor": 5000, "available": true },
+        { "id": "vanilla-cold", "name": "Vanilla Syrup", "aliases": ["vanilla syrup", "vanilla"], "priceDeltaMinor": 4000, "available": true }
+      ]
+    }
+  ],
+  "items": [
+    {
+      "id": "espresso",
+      "name": "Espresso",
+      "category": "Coffee",
+      "description": "A short, syrupy shot. Dark cocoa and dried cherry.",
+      "aliases": ["espresso", "doppio", "ristretto"],
+      "priceMinor": 16000,
+      "available": true,
+      "optionGroupIds": ["espresso-style", "espresso-extras"]
+    },
+    {
+      "id": "flat-white",
+      "name": "Flat White",
+      "category": "Coffee",
+      "description": "A double shot under velvet microfoam. Hazelnut and brown sugar.",
+      "aliases": ["flat white", "flat white coffee", "flat"],
+      "priceMinor": 26000,
+      "available": true,
+      "optionGroupIds": ["size-hot", "milk-hot", "sweetness", "milk-extras"]
+    },
+    {
+      "id": "cappuccino",
+      "name": "Cappuccino",
+      "category": "Coffee",
+      "description": "Equal parts espresso, milk, and foam. Cocoa and warm grain.",
+      "aliases": ["cappuccino", "cap", "cappu"],
+      "priceMinor": 24000,
+      "available": true,
+      "optionGroupIds": ["size-hot", "milk-hot", "sweetness", "milk-extras"]
+    },
+    {
+      "id": "caffe-mocha",
+      "name": "Caffè Mocha",
+      "category": "Coffee",
+      "description": "Dark chocolate and espresso under steamed milk. Cherry and cocoa nib.",
+      "aliases": ["mocha", "cafe mocha", "caffe mocha", "caffè mocha"],
+      "priceMinor": 29000,
+      "available": true,
+      "optionGroupIds": ["size-hot", "milk-hot", "chocolate", "sweetness"]
+    },
+    {
+      "id": "cold-brew",
+      "name": "Cold Brew",
+      "category": "Coffee",
+      "description": "Steeped sixteen hours, poured over ice. Plum, cacao, low acid.",
+      "aliases": ["cold brew", "cold coffee", "iced coffee"],
+      "priceMinor": 27000,
+      "available": true,
+      "optionGroupIds": ["size-cold", "ice", "milk-cold", "sweetness", "cold-additions"]
+    }
+  ]
+}

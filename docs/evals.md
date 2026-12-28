@@ -11,10 +11,11 @@ npm run eval -- --mode live                                    # Jev + LLM parse
 npm run eval -- --json                                         # JSON array of reports
 ```
 
-`packages/evals/utterances/` holds one file per menu. `mocha-house.json` has 14 cases. `sadak-chaap.json` has 12 cases. Together they cover:
+`packages/evals/utterances/` holds one file per menu. `thela-coffee.json` has 8 cases, `mocha-house.json` has 14 cases, and `sadak-chaap.json` has 12 cases. Together they cover:
 
 - Adding items, variants, and add-ons, and changing options or quantity on an open line.
-- Corrections such as "make it two", "remove the sweet lassi", "remove one afghani chaap", and "remove it".
+- Coffee customisations: oat milk, extra shots, white chocolate, less ice, and `no ice` or `no sugar` as choices instead of removals.
+- Corrections such as "make it two", "remove the sweet lassi", "remove one afghani chaap", "remove one flat white", and "remove it".
 - Two items in one spoken sentence.
 - Small spelling errors ("afghani chap", "chocolat brownie").
 - Hinglish and Devanagari quantities ("ek", "do", "दो").
@@ -25,25 +26,32 @@ npm run eval -- --json                                         # JSON array of r
 
 ## Last local run
 
-Run after the smart order-parser changes and the 26-case eval suite:
+Run after the Thela Coffee menu and the 34-case eval suite:
 
 ```text
 thela evals (local mode, menu mocha-house)
 Cases passed: 14/14
 Cart exact match rate: 100.0%
 Clarification rate: 10.0% (3/30 turns)
-Latency p50: 0 ms, p95: 2 ms
+Latency p50: 1 ms, p95: 2 ms
 Tokens: 0 input, 0 output
 
 thela evals (local mode, menu sadak-chaap)
 Cases passed: 12/12
 Cart exact match rate: 100.0%
 Clarification rate: 12.5% (4/32 turns)
-Latency p50: 3 ms, p95: 7 ms
+Latency p50: 5 ms, p95: 11 ms
+Tokens: 0 input, 0 output
+
+thela evals (local mode, menu thela-coffee)
+Cases passed: 8/8
+Cart exact match rate: 100.0%
+Clarification rate: 7.7% (1/13 turns)
+Latency p50: 1 ms, p95: 102 ms
 Tokens: 0 input, 0 output
 ```
 
-Local latency depends on the machine. Clarified turns are expected in seven places: vague speech, two ambiguous short names and one ambiguous cola in Sadak Chaap, two unresolved items in Mocha House, one ambiguous coffee request, and the sold-out item.
+Local latency depends on the machine. Clarified turns are expected in eight places: vague speech, two ambiguous short names and one ambiguous cola in Sadak Chaap, two unresolved items in Mocha House, the unknown drink in Thela Coffee, one ambiguous coffee request, and the sold-out item. The first Thela Coffee turn includes one-time menu work in this sample, which raises its p95.
 
 ## Add a case
 

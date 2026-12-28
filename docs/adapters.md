@@ -102,6 +102,13 @@ Verified on 2026-12-28:
 - Chromium with a fake microphone and a mocked WebSocket stream verified the browser path: PCM capture and VAD, partial text in the order pad, `Live preview` slip totals, the authoritative final turn, fallback to a multipart `/api/turn` clip when the socket dropped, and rate-limit refusal stopping the microphone. Desktop 1440 px and mobile 390 px were checked with no console errors.
 - Not verified with a valid Sarvam key: live partial and final transcripts from Sarvam Realtime Streaming and live 16 kHz PCM recognition. Run one live voice order after replacing `SARVAM_API_KEY` before relying on it.
 
+Verified on 2026-12-29 with the Thela Coffee redesign:
+
+- Local Chromium runs at 1280x800, 1440x900, 1920x1080, 1024x900, and 390x844 confirmed the editorial page and `/kiosk` with no console errors: menu expansion with native radio and checkbox controls, Cold Brew with less ice and oat milk written into the pad, slip totals, mobile fixed total bar and slip sheet, and all options round-tripping through core.
+- The mocked live voice path still works in the new counter: partial text in the pad, `Live preview` slip, authoritative final turn, confirmation stamp, REST clip fallback, and rate-limit stop behavior.
+- `21st check` reported 0 errors on the changed UI files (87 info and warning findings, 0 fixed). Hallmark `sloplint --render` reported 1 FAIL, 2 REFLEX, and 1 WARN on the counter app surface. The word-count check counts menu and receipt data as marketing copy and is waived for this interactive app surface. Tall editorial menu rows and the working counter section are intentional. The 21st.dev MCP was not signed in, so the check ran through the 21st CLI.
+- Live Sarvam authentication on production is still blocked by the invalid `SARVAM_API_KEY` noted below.
+
 Covered by tests with fake HTTP responses, but not verified against the live services:
 
 - The ElevenLabs and Sarvam text-to-speech adapters and reply playback. No TTS key was used. The listening pause during reply playback did not run live.

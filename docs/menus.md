@@ -1,10 +1,10 @@
 # Menus and menu import
 
-A menu is data. The Sadak Chaap file is seed data for the demo. The product works with any menu that follows the Thela format.
+A menu is data. Thela Coffee is the default demo menu. The product works with any menu that follows the Thela format.
 
 ## Import any menu
 
-The demo dialog (`Import menu`) and the CLI share the same pipeline.
+The CLI and `/api/menus/import` share the same pipeline. The website keeps its focus on the coffee counter and no longer shows an import dialog.
 
 | Input | How it is read |
 | --- | --- |
@@ -24,15 +24,11 @@ LLM_MODEL=...
 
 Use a model that is good at JSON and, for photos, accepts images. Free models work for a demo but vary in accuracy and rate limits. A paid model is a better fit for real menus.
 
-### In the demo
+### Through the API
 
-1. Select `Import menu`.
-2. Paste the menu or drop a file.
-3. Optional: set the menu name, currency, outlet, source link, and notes for the AI. Notes can say things such as "prices include tax" or "sizes are Half and Full".
-4. Select `Read menu with AI` (or `Validate and import` for Thela JSON).
-5. The kiosk validates the menu, saves it, and switches to it. The notice under the order pad confirms the switch.
+`POST /api/menus/import` accepts multipart form data: `text` or `file`, plus optional `name`, `currency`, `outlet`, `sourceUrl`, and `notes`. It validates the menu, saves it, and returns the menu, the updated menu list, attempts, persistence, and token usage. Notes can say things such as "prices include tax" or "sizes are Half and Full".
 
-Imported menus save to `data/menus` when the server can write to disk. On read-only hosts, the menu stays in memory for the life of the server process. Set `MENU_DIR` to choose another writable directory. Re-importing the same id adds a suffix, so existing menus are not overwritten.
+Imported menus save to `data/menus` when the server can write to disk. On read-only hosts, the menu stays in memory for the life of the server process. Set `MENU_DIR` to choose another writable directory. Re-importing the same id adds a suffix, so existing menus are not overwritten. A new session can request an imported menu with `POST /api/session` and `{ "menuId": "<id>" }`.
 
 ### With the CLI
 
@@ -126,9 +122,25 @@ Field notes:
 
 Prices are integers in minor units. `priceDeltaMinor` can be negative, for example Small is −3000 paise (−₹30). One option group can be shared by many items. Per-item customisations use one group per item and keep the item id in the group id. Option ids are unique across the whole menu. `parseMenu` checks all of these rules.
 
-## Seed menu: Sadak Chaap
+## Default demo menu: Thela Coffee
 
-`examples/menus/sadak-chaap.json` is test seed data from the Swiggy page for the Sadak Chaap outlet in Powai, Mumbai. It is only a demo menu.
+`examples/menus/thela-coffee.json` is the fictional coffee counter used by the website and `/kiosk`. It has 5 drinks, 11 option groups, and 27 options.
+
+| Drink | Base | Option groups |
+| --- | --- | --- |
+| Espresso | ₹160 | Style (Doppio or Ristretto), Extras (Extra Shot +₹50) |
+| Flat White | ₹260 | Size (8 or 12 oz +₹60), Milk (Whole, Oat +₹50, Skim), Sugar (No, Light, Regular), Extras (Extra Shot +₹50, Vanilla +₹40, Cinnamon +₹20) |
+| Cappuccino | ₹240 | The same hot size, milk, sugar, and extras groups |
+| Caffè Mocha | ₹290 | Hot size, milk, Chocolate (Dark or White +₹20), sugar |
+| Cold Brew | ₹270 | Size (300 or 450 ml +₹80), Ice (Regular, Less, No), Milk (No, Whole +₹30, Oat +₹50), sugar, Extras (Cold Foam +₹60, Extra Shot +₹50, Vanilla +₹40) |
+
+Option ids are unique across the menu. Shared groups reuse one set of option ids. Single-select groups default to one option, so a plain `Flat White` means 8 oz, whole milk, and no sugar. Item and option aliases cover natural phrasing such as `large cappuccino`, `oat`, `less ice`, `no ice`, `no sugar`, `white chocolate`, and `short shot`.
+
+The local parser treats an option phrase that starts with `no` as a choice when the current item or draft line has that option. `cold brew with no ice` selects No Ice. `flat white with regular sugar, make it no sugar` changes the line back to No Sugar. An explicit remove verb stays a removal, so `without oat milk` and `remove the flat white` keep their old meaning. Evals for this menu live in `packages/evals/utterances/thela-coffee.json`.
+
+## Test seed menu: Sadak Chaap
+
+`examples/menus/sadak-chaap.json` is test seed data from the Swiggy page for the Sadak Chaap outlet in Powai, Mumbai. It stays in the repository for parser and eval coverage. It is not the website default.
 
 - Source: `https://www.swiggy.com/city/mumbai/sadak-chaap-powai-rest444878` (restaurant id 444878)
 - Fetched: 2026-12-15
@@ -148,4 +160,4 @@ Swiggy prices and availability change. This file is a snapshot for testing, not 
 
 ## Sample menu: Mocha House
 
-`examples/menus/mocha-house.json` is a small fictional cafe menu with 10 items. It covers sizes, milk choices, extra shots, and a simple item with no options. Evals use it alongside the Sadak Chaap seed menu.
+`examples/menus/mocha-house.json` is a small fictional cafe menu with 10 items. It covers sizes, milk choices, extra shots, and a simple item with no options. Evals use it alongside Thela Coffee and the Sadak Chaap seed menu.

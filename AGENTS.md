@@ -5,7 +5,7 @@ Project guidance for AI coding agents working on Thela.
 ## Read first
 
 - `README.md` for the product, commands, and providers.
-- `docs/architecture.md` for the turn flow, patch rules, and demo routes.
+- `docs/architecture.md` for the turn flow, real-time voice, patch rules, and demo routes.
 - `ROADMAP.md` and `VISION.md` for direction.
 
 Run every command from the repository root. The project needs Node.js 22 or later.
@@ -14,18 +14,23 @@ Run every command from the repository root. The project needs Node.js 22 or late
 
 - npm workspaces: `packages/core` (pure TypeScript, zero runtime dependencies), `packages/adapters`, `packages/evals`, `apps/demo`.
 - `apps/demo` is Next.js 16 (App Router), React 19, and Tailwind v4.
-- UI primitives live in `apps/demo/src/components/ui` and follow the shadcn/ui pattern on Radix. Motion (`motion/react`) drives animation. Icons come from `lucide-react`.
-- Design tokens live in `apps/demo/src/app/globals.css`. Fonts load through `next/font` in `apps/demo/src/app/layout.tsx`: Geist for display, Onest for body, Space Mono for labels and receipts, Allura for one script word.
-- The 3D hero cart uses `three` and `@react-three/fiber` in `apps/demo/src/components/three`. It is lazy-loaded and falls back to a flat SVG cart for reduced motion, data saver, and missing WebGL.
+- Thela Coffee lives in `apps/demo/src/components/coffee`. The editorial page and `/kiosk` share `coffee-counter.tsx`. The menu is `coffee-menu.tsx`, the paper slip is `order-slip.tsx`, and the hero is `coffee-hero.tsx`.
+- The hero uses `@lucasmarkes/hairline` (`Sieve`) themed through six CSS variables in `apps/demo/src/app/globals.css`. Do not add a second illustration system.
+- Fonts load through `next/font/google` in `apps/demo/src/app/layout.tsx`: Fraunces for display and drink names, Hanken Grotesk for UI, Space Mono for prices and receipt data.
+- UI primitives live in `apps/demo/src/components/ui` and follow the Radix pattern. Icons come from `lucide-react`.
+- Local `npm run dev` and `npm run start` run `apps/demo/server.ts`, which serves Next.js and the `/api/voice/stream` WebSocket relay. Vercel uses `upgradeWebSocket` on the same route.
 
-## Night Counter design rules
+## Thela Coffee design rules
 
-- Dark-first. Canvas `#070707`, surface `#111111`, text `#FFFFFF`, accent marigold `#FFB43A`, paper `#F2F0EA` with ink `#111111`. Cobalt is retired.
-- Marigold is a fill and signal color. Never use it as text on paper. On paper, accent text uses `--accent-ink` (`#8A5316`).
-- Headlines use Geist 700 uppercase with tight tracking. Money, quantities, labels, and receipt lines use Space Mono. Use at most one Allura word per surface.
-- Prefer theme utilities and tokens (`bg-canvas`, `text-fg`, `bg-marigold`, `text-ink`, `border-line`, `paper-grain`) over raw hex values in components.
-- Respect `prefers-reduced-motion` in every animation. Keep keyboard focus visible.
-- Do not invent customers, testimonials, prices, or availability. Use measured facts and menu data only.
+- Warm editorial counter. Room: walnut `#1B1410` and `#15100C`. Lit counter: limestone `#EAE0D1`. Ink: espresso `#221913`. Text on dark: ivory `#F3E9DA`. Accent: brass `#C6975A`, with `#7A5326` for text on light. Paper slip: `#FBF5EB`.
+- Fraunces sets headlines and drink names. Hanken Grotesk carries controls and body copy. Space Mono is only for prices, receipt metadata, and order numbers.
+- Sentence case everywhere. No tracked capitals, eyebrows, gradients, glows, emoji icons, or italic accent words.
+- The menu is the interface. Adding a drink writes a phrase into the single order pad. Never add a second pricing or ordering path. Prices come only from core and menu data.
+- The paper slip is the only raised object. Controls use 6px corners. The slip uses 3px corners and a quiet neutral shadow.
+- The hero headline, sentence, and actions must fit at 1280×800 without scrolling. Keep the container capped at 1320px.
+- Brass is a signal, not decoration: live voice, focus, selection, and the live preview line.
+- Respect `prefers-reduced-motion` in every animation. Keep keyboard focus visible. Never use `transition-all`.
+- Do not invent customers, testimonials, prices, or availability. Use menu data only.
 
 ## Core rules
 
@@ -33,16 +38,17 @@ Run every command from the repository root. The project needs Node.js 22 or late
 - Prices come only from core and menu data. Parsed patches never carry prices.
 - `applyPatch` is atomic. Clear operations in a patch with a `clarification` are applied first, and the turn returns status `clarified` with `clarification.partial`.
 - The local `RuleBasedLanguageModel` must work with zero API keys. Provider keys only add speech, model routing, model parsing, and menu drafting.
+- The default demo menu is `examples/menus/thela-coffee.json`. `mocha-house` and `sadak-chaap` remain for examples and evals.
 
 ## Commands
 
 | Command | Purpose |
 | --- | --- |
-| `npm run dev` | Start the demo on port 3000 |
+| `npm run dev` | Start the editorial page and counter on port 3000 |
 | `npm run typecheck` | Type-check packages, tests, and the demo |
 | `npm run lint` | Run ESLint |
 | `npm test` | Run Vitest unit and contract tests |
-| `npm run eval` | Run local evals for both seed menus |
+| `npm run eval` | Run local evals for all three seed menus |
 | `npm run build` | Build the demo for production |
 | `npm run import-menu -- --help` | Import a menu to Thela JSON |
 

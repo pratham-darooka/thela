@@ -8,6 +8,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Thi
 
 ### Added
 
+- Thela Coffee demo: a high-end editorial coffee counter with a walnut room, lit limestone counter, ivory paper slip, Fraunces and Hanken Grotesk type, brass signals, and a pointer-reactive `@lucasmarkes/hairline` brewer. The home page and `/kiosk` share one counter.
+- Thela Coffee menu: Espresso, Flat White, Cappuccino, Caffè Mocha, and Cold Brew with real size, milk, sugar, ice, chocolate, and extras groups. Each drink expands inline into native controls, shows price deltas and a live total, and writes a valid phrase into the order pad. `apps/demo/test/coffee.test.ts` proves every option round-trips.
+- The local parser treats `no sugar` and `no ice` as option choices when the item or open line has those options. Explicit remove verbs keep their removal meaning.
+- New evals in `packages/evals/utterances/thela-coffee.json` bring the suite to 34 cases across three menus at 100% exact cart match.
 - Night Counter design system and rebrand. The landing page moves to `/` with an embedded live kiosk, a 3D cart hero, a ticker band, a sticky receipt-printer scene, menu import steps, rolling proof stats, and a paper call-to-action. `/kiosk` keeps the full-screen kiosk with a day and night theme.
 - shadcn/ui-style primitives on Radix, Motion animations, `lucide-react` icons, Tailwind v4 theme tokens, and the Geist, Onest, Space Mono, and Allura type system.
 - Kitchen notes on order lines: `addLine.note`, `setNote`, and a 120-character limit in core. Notes print on the slip and never change prices.
@@ -16,7 +20,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Thi
 - Smarter local parser: edit-distance and short-form dish matching, Hinglish and Devanagari quantities, multi-item spoken sentences, preference for drafted items on removal, `remove one` quantity lowering, and partial-order questions.
 - LLM parser upgrades: kitchen notes, contextual clarifications, one malformed-output retry inside the adapter, one feedback retry from core after a rejected patch, and a shortlist prompt for menus above 120 items.
 - `SarvamTextToSpeech` adapter for `POST /text-to-speech` (Bulbul v4 Flash and v3). It uses the Sarvam key already in the demo when `SARVAM_TTS=on` and no ElevenLabs key is set.
-- Evals grow from 17 to 26 cases with clarification assertions for reason, source text, partial flag, and candidate ids. 192 unit and contract tests.
+- Evals grow to 34 cases with clarification assertions for reason, source text, partial flag, and candidate ids. 208 unit and contract tests.
 - Real-time voice: Sarvam Realtime Streaming (`saaras:v4`) writes partial transcripts into the order pad, throttled dry-run `/api/preview` parses update a `Live preview` slip, and the final transcript applies once through `/api/turn`. A server-side relay handles local Node and Vercel WebSockets. A stream failure, stall, or refusal falls back to the REST clip path without persisting a preview.
 - [VISION.md](VISION.md): open-core business model, KPI catalogue, event schema plan, privacy levels, and build sequence for Thela Cloud.
 - [MARKETING.md](MARKETING.md): positioning, channel plan, 14-day launch calendar, ready-to-post drafts, and outreach scripts.
@@ -27,6 +31,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Thi
 
 ### Changed
 
+- Replaced the Night Counter landing page, 3D cart, ticker, menu drawer, import dialog, theme switch, and provider footer with the Thela Coffee editorial counter. The default `MENU_ID` is now `thela-coffee`.
 - Replaced the Astryx neo-Swiss theme with Night Counter: black canvas, warm paper order slip, one marigold accent, marigold signal only, and the Geist, Onest, Space Mono, and Allura type system. Cobalt and Figtree are retired.
 - The order preview is now a live paper slip with an empty state, rolling totals, a barcode, kitchen notes, a torn edge, and a stamped confirmation.
 - Widened the order pad text inset so the placeholder and value sit clear of the border. Left inset is 24px.
@@ -37,6 +42,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Thi
 
 ### Removed
 
+- The old landing sections, `three` and `@react-three/fiber`, the menu drawer, the web import dialog, unused Radix primitives, and stale Night Counter media files.
 - Astryx packages, generated theme files, the `astryx` npm script, and the Astryx block in `AGENTS.md`.
 
 ### Fixed

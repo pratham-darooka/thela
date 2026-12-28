@@ -10,13 +10,13 @@ npm run build
 npm run start
 ```
 
-The production server listens on port 3000. Set provider keys in the server environment. The footer shows which providers are active.
+The production server listens on port 3000. Set provider keys in the server environment. The footer links to GitHub and credits the design tools.
 
 `npm run build` builds the Next.js app. `npm run dev` and `npm run start` run `apps/demo/server.ts`, a small Node server that serves Next.js and upgrades `/api/voice/stream` for live speech to text. On Vercel, `apps/demo/src/app/api/voice/stream/route.ts` handles the same path with `upgradeWebSocket` from `@vercel/functions`.
 
 ## Deploy the demo to Vercel
 
-The public demo runs at [thela-tawny.vercel.app](https://thela-tawny.vercel.app). The landing page is `/` and the full-screen kiosk is `/kiosk`. Voice input is on through Sarvam (`SARVAM_API_KEY` is stored as a sensitive Production and Preview variable). The intent router, order parser, spoken replies, and AI menu import are off because no other provider keys are set. Sarvam text to speech stays off until `SARVAM_TTS=on` is set. Local rules handle text ordering, and Thela JSON imports stay in memory.
+The public demo runs at [thela-tawny.vercel.app](https://thela-tawny.vercel.app). The editorial Thela Coffee page is `/` and the full-screen counter is `/kiosk`. Voice input is enabled when `SARVAM_API_KEY` holds a valid key (stored as a sensitive Production and Preview variable). The intent router, order parser, spoken replies, and AI menu import are off because no other provider keys are set. Sarvam text to speech stays off until `SARVAM_TTS=on` is set. Local rules handle text, tap, and voice ordering, and Thela JSON imports stay in memory.
 
 1. Import `pratham-darooka/thela` in Vercel.
 2. Set the Root Directory to `apps/demo`.

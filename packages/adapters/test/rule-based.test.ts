@@ -20,6 +20,8 @@ const samplePath = fileURLToPath(new URL("../../../examples/menus/mocha-house.js
 const menu: Menu = parseMenu(JSON.parse(readFileSync(samplePath, "utf8")) as unknown);
 const sadakPath = fileURLToPath(new URL("../../../examples/menus/sadak-chaap.json", import.meta.url));
 const sadakMenu: Menu = parseMenu(JSON.parse(readFileSync(sadakPath, "utf8")) as unknown);
+const coffeePath = fileURLToPath(new URL("../../../examples/menus/thela-coffee.json", import.meta.url));
+const coffeeMenu: Menu = parseMenu(JSON.parse(readFileSync(coffeePath, "utf8")) as unknown);
 
 function makeService(activeMenu: Menu = menu) {
   const orders = new InMemoryOrderSink();
@@ -575,5 +577,42 @@ describe("local parser intelligence", () => {
       "diet-coke-330ml",
     ]);
     expect(result.cart.lines.map((line) => line.itemId)).toEqual(["afghani-chaap-bestseller"]);
+  });
+
+  it("treats no followed by an option name as a choice on the coffee menu", async () => {
+    const { service } = makeService(coffeeMenu);
+    const first = await service.start("thela-coffee");
+    const added = await service.composeText(first.sessionId, "cold brew with no ice");
+    expect(added.status).toBe("applied");
+    expect(added.cart.lines[0]?.options.map((option) => option.id)).toContain("ice-none");
+    expect(added.cart.lines[0]?.options.map((option) => option.id)).toContain("cold-milk-none");
+
+    const second = await service.start("thela-coffee");
+    await service.composeText(second.sessionId, "flat white with regular sugar and oat milk");
+    const changed = await service.submitText(second.sessionId, "make it no sugar");
+    expect(changed.status).toBe("applied");
+    expect(changed.cart.lines[0]?.options.map((option) => option.id)).toContain("sweet-none");
+    expect(changed.cart.lines[0]?.options.map((option) => option.id)).toContain("milk-oat");
+
+    const third = await service.start("thela-coffee");
+    await service.composeText(third.sessionId, "flat white with regular sugar");
+    const cleared = await service.submitText(third.sessionId, "no sugar");
+    expect(cleared.status).toBe("applied");
+    expect(cleared.cart.lines[0]?.options.map((option) => option.id)).toContain("sweet-none");
+    const lessSweet = await service.submitText(third.sessionId, "light sugar");
+    expect(lessSweet.status).toBe("applied");
+    expect(lessSweet.cart.lines[0]?.options.map((option) => option.id)).toContain("sweet-light");
+  });
+
+  it("still removes an option with an explicit remove or without phrase", async () => {
+    const { service } = makeService(coffeeMenu);
+    const { sessionId } = await service.start("thela-coffee");
+    await service.composeText(sessionId, "flat white with oat milk");
+    const without = await service.submitText(sessionId, "without oat milk");
+    expect(without.status).toBe("applied");
+    expect(without.cart.lines[0]?.options.map((option) => option.id)).toContain("milk-whole");
+    const removed = await service.submitText(sessionId, "remove the flat white");
+    expect(removed.status).toBe("applied");
+    expect(removed.cart.lines).toEqual([]);
   });
 });

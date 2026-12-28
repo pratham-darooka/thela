@@ -1,0 +1,217 @@
+{
+  "menuId": "thela-coffee",
+  "cases": [
+    {
+      "id": "oat-flat-white",
+      "description": "A flat white with oat milk keeps the default size and sweetness.",
+      "turns": [
+        {
+          "say": "I'd like a flat white with oat milk",
+          "status": "applied",
+          "intent": "ADD_ITEM",
+          "cart": [
+            {
+              "itemId": "flat-white",
+              "quantity": 1,
+              "optionIds": ["size-8oz", "milk-oat", "sweet-none"]
+            }
+          ],
+          "subtotalMinor": 31000
+        }
+      ],
+      "confirm": {
+        "totalMinor": 31000
+      }
+    },
+    {
+      "id": "large-cappuccino-extra-shot",
+      "description": "Size, milk, and an extra shot apply in one spoken sentence.",
+      "turns": [
+        {
+          "say": "A large cappuccino with oat milk and an extra shot",
+          "status": "applied",
+          "intent": "ADD_ITEM",
+          "cart": [
+            {
+              "itemId": "cappuccino",
+              "quantity": 1,
+              "optionIds": ["size-12oz", "milk-oat", "sweet-none", "extra-milk-shot"]
+            }
+          ],
+          "subtotalMinor": 40000
+        }
+      ]
+    },
+    {
+      "id": "white-mocha-no-sugar",
+      "description": "White chocolate changes the mocha, and no sugar stays a choice.",
+      "turns": [
+        {
+          "say": "A mocha with white chocolate and no sugar",
+          "status": "applied",
+          "intent": "ADD_ITEM",
+          "cart": [
+            {
+              "itemId": "caffe-mocha",
+              "quantity": 1,
+              "optionIds": ["size-8oz", "milk-whole", "choc-white", "sweet-none"]
+            }
+          ],
+          "subtotalMinor": 31000
+        }
+      ]
+    },
+    {
+      "id": "cold-brew-less-ice-oat",
+      "description": "A cold brew takes less ice and oat milk.",
+      "turns": [
+        {
+          "say": "Cold brew with less ice and oat milk",
+          "status": "applied",
+          "intent": "ADD_ITEM",
+          "cart": [
+            {
+              "itemId": "cold-brew",
+              "quantity": 1,
+              "optionIds": ["size-300ml", "ice-less", "cold-milk-oat", "sweet-none"]
+            }
+          ],
+          "subtotalMinor": 32000
+        }
+      ]
+    },
+    {
+      "id": "cold-brew-no-ice",
+      "description": "No ice selects the cold brew option instead of removing the drink.",
+      "turns": [
+        {
+          "say": "A cold brew with no ice",
+          "status": "applied",
+          "intent": "ADD_ITEM",
+          "cart": [
+            {
+              "itemId": "cold-brew",
+              "quantity": 1,
+              "optionIds": ["size-300ml", "ice-none", "cold-milk-none", "sweet-none"]
+            }
+          ],
+          "subtotalMinor": 27000
+        }
+      ]
+    },
+    {
+      "id": "ristretto-shot-and-quantity",
+      "description": "Change the espresso style and add a shot before doubling the line.",
+      "turns": [
+        {
+          "say": "An espresso with ristretto and an extra shot",
+          "status": "applied",
+          "intent": "ADD_ITEM",
+          "cart": [
+            {
+              "itemId": "espresso",
+              "quantity": 1,
+              "optionIds": ["style-ristretto", "extra-espresso-shot"]
+            }
+          ],
+          "subtotalMinor": 21000
+        },
+        {
+          "say": "Make it two",
+          "status": "applied",
+          "intent": "MODIFY_ITEM",
+          "cart": [
+            {
+              "itemId": "espresso",
+              "quantity": 2,
+              "optionIds": ["style-ristretto", "extra-espresso-shot"]
+            }
+          ],
+          "subtotalMinor": 42000
+        }
+      ]
+    },
+    {
+      "id": "add-shot-double-then-remove-one",
+      "description": "A follow-up shot, a quantity change, and removing one keeps the line.",
+      "turns": [
+        {
+          "say": "Flat white with oat milk",
+          "status": "applied",
+          "intent": "ADD_ITEM",
+          "cart": [
+            {
+              "itemId": "flat-white",
+              "quantity": 1,
+              "optionIds": ["size-8oz", "milk-oat", "sweet-none"]
+            }
+          ],
+          "subtotalMinor": 31000
+        },
+        {
+          "say": "Add an extra shot",
+          "status": "applied",
+          "intent": "ADD_ITEM",
+          "cart": [
+            {
+              "itemId": "flat-white",
+              "quantity": 1,
+              "optionIds": ["size-8oz", "milk-oat", "sweet-none", "extra-milk-shot"]
+            }
+          ],
+          "subtotalMinor": 36000
+        },
+        {
+          "say": "Make it two",
+          "status": "applied",
+          "intent": "MODIFY_ITEM",
+          "cart": [
+            {
+              "itemId": "flat-white",
+              "quantity": 2,
+              "optionIds": ["size-8oz", "milk-oat", "sweet-none", "extra-milk-shot"]
+            }
+          ],
+          "subtotalMinor": 72000
+        },
+        {
+          "say": "Remove one flat white",
+          "status": "applied",
+          "intent": "REMOVE_ITEM",
+          "cart": [
+            {
+              "itemId": "flat-white",
+              "quantity": 1,
+              "optionIds": ["size-8oz", "milk-oat", "sweet-none", "extra-milk-shot"]
+            }
+          ],
+          "subtotalMinor": 36000
+        }
+      ]
+    },
+    {
+      "id": "flat-white-and-unknown-matcha",
+      "description": "A clear flat white applies and the unknown drink asks a targeted question.",
+      "turns": [
+        {
+          "say": "A flat white and a matcha latte",
+          "status": "clarified",
+          "intent": "ADD_ITEM",
+          "cart": [
+            {
+              "itemId": "flat-white",
+              "quantity": 1,
+              "optionIds": ["size-8oz", "milk-whole", "sweet-none"]
+            }
+          ],
+          "subtotalMinor": 26000,
+          "clarification": {
+            "reason": "UNKNOWN_ITEM",
+            "sourceText": "matcha latte",
+            "partial": true
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -34,7 +34,7 @@ export type AppRuntime = {
 };
 
 const RUNTIME_KEY = Symbol.for("thela.runtime");
-const DEFAULT_MENU_ID = "sadak-chaap";
+const DEFAULT_MENU_ID = "thela-coffee";
 const MENU_ID_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
 const DEFAULT_ELEVENLABS_VOICE_ID = "JBFqnCBsd6RMkjVDRZzb";
 

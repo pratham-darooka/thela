@@ -8,20 +8,7 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from "react";
-import Link from "next/link";
-import {
-  BookOpen,
-  Info,
-  Mic,
-  Moon,
-  Pencil,
-  Plus,
-  ReceiptText,
-  Sparkles,
-  Square,
-  Sun,
-  X,
-} from "lucide-react";
+import { Mic, Pencil, Square, X } from "lucide-react";
 import { MotionConfig } from "motion/react";
 import {
   formatMoney,
@@ -30,32 +17,28 @@ import {
   type Menu,
   type TurnPreview,
 } from "@thela/core";
-import { ThelaMark, ThelaWordmark } from "@/components/brand";
-import { CanopyMeter } from "@/components/kiosk/canopy-meter";
-import { OrderSlip, type PlacedOrder } from "@/components/kiosk/order-slip";
-import { GithubIcon } from "@/components/icons";
-import { ImportMenuDialog } from "@/components/import-menu-dialog";
-import { MenuDrawer } from "@/components/menu-drawer";
+import { CoffeeMenu } from "@/components/coffee/coffee-menu";
+import { OrderSlip, type PlacedOrder } from "@/components/coffee/order-slip";
+import { Price } from "@/components/coffee/price";
+import { VoiceMeter } from "@/components/coffee/voice-meter";
 import { Button } from "@/components/ui/button";
-import { Select } from "@/components/ui/select";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { COFFEE_FOLLOW_UPS, COFFEE_PLACEHOLDER, COFFEE_STARTERS } from "@/lib/coffee";
 import { createPcmTap, encodePcm16, TARGET_SAMPLE_RATE, type PcmTap } from "@/lib/pcm";
 import {
   readApiError,
-  type MenuImportJson,
   type SessionJson,
   type TurnAudioJson,
   type TurnClarificationJson,
   type TurnJson,
 } from "@/lib/turn-json";
-import type { MenuSummary, ProviderStatus } from "@/lib/types";
+import type { ProviderStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { appendLiveTranscript, cleanTranscriptForPad, voiceStreamUrl } from "@/lib/voice-stream";
 
 type Phase = "starting" | "ready" | "listening" | "hearing" | "transcribing" | "confirming" | "error";
 type TurnSource = "voice" | "compose" | "confirm" | "cancel";
-type KioskTheme = "night" | "day";
 
 type Prompt = {
   kind: "clarified" | "info";
@@ -131,24 +114,6 @@ const LIVE_MAX_QUEUE_CHUNKS = 24;
 /** Keep about half a second of audio before speech starts so the first word is not clipped. */
 const PCM_PREROLL_MAX_BYTES = 16_000;
 
-const STARTER_PHRASES: Record<string, string[]> = {
-  "sadak-chaap": ["2 full afghani chaap with sweet lassi", "full afghani chaap", "sweet lassi"],
-  "mocha-house": ["I'd like a large oat milk latte", "brownie", "another latte"],
-};
-
-const FOLLOW_UP_PHRASES: Record<string, string[]> = {
-  "sadak-chaap": ["Make it two", "Add a chaap tikka roll with roomali", "Remove the sweet lassi"],
-  "mocha-house": ["Make it two", "Add an extra shot", "Remove the brownie"],
-};
-
-const PLACEHOLDERS: Record<string, string> = {
-  "sadak-chaap": "2 full afghani chaap with sweet lassi, and a chaap tikka roll with roomali",
-  "mocha-house": "2 large oat milk lattes and a brownie",
-};
-
-const REPO_URL = "https://github.com/pratham-darooka/thela";
-const THEME_STORAGE_KEY = "thela-kiosk-theme";
-
 function stopStream(stream: MediaStream | null): void {
   stream?.getTracks().forEach((track) => track.stop());
 }
@@ -173,24 +138,24 @@ function playAudio(audio: TurnAudioJson, onDone: () => void): void {
   }
 }
 
-export type KioskProps = {
-  initialMenu: Menu;
-  initialMenus: MenuSummary[];
+export type CoffeeCounterProps = {
+  menu: Menu;
   providers: ProviderStatus;
-  /** Embedded kiosk drops the page header, hero, and footer for the landing section. */
-  embedded?: boolean;
+  className?: string;
 };
 
-export function Kiosk({ initialMenu, initialMenus, providers, embedded = false }: KioskProps) {
-  const [menu, setMenu] = useState<Menu>(initialMenu);
-  const [menus, setMenus] = useState<MenuSummary[]>(initialMenus);
+/**
+ * The live coffee counter: menu, order pad, and paper slip.
+ * The live speech, preview, fallback, and pad state machine is shared by the home page and /kiosk.
+ */
+export function CoffeeCounter({ menu, providers, className }: CoffeeCounterProps) {
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [phase, setPhase] = useState<Phase>("starting");
   const [applying, setApplying] = useState(false);
   const [composeUnresolved, setComposeUnresolved] = useState(false);
   const [lastComposed, setLastComposed] = useState("");
   const [voiceOn, setVoiceOn] = useState(false);
-  const [cart, setCart] = useState<CartView>({ lines: [], itemCount: 0, subtotalMinor: 0, currency: initialMenu.currency });
+  const [cart, setCart] = useState<CartView>({ lines: [], itemCount: 0, subtotalMinor: 0, currency: menu.currency });
   /** Current live transcript shown in the pad, or null when no utterance is live or committing. */
   const [liveText, setLiveText] = useState<string | null>(null);
   /** Dry-run cart from partial speech. Null keeps the authoritative cart visible. */
@@ -201,10 +166,10 @@ export function Kiosk({ initialMenu, initialMenus, providers, embedded = false }
   const [notice, setNotice] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const [placedOrder, setPlacedOrder] = useState<PlacedOrder | null>(null);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [importOpen, setImportOpen] = useState(false);
   const [slipOpen, setSlipOpen] = useState(false);
-  const [theme, setTheme] = useState<KioskTheme>("night");
+  /** On phones the fixed total bar hides while the inline slip is on screen. */
+  const [slipInView, setSlipInView] = useState(false);
+  const inlineSlipRef = useRef<HTMLDivElement | null>(null);
 
   const busyRef = useRef(false);
   /** Trimmed order pad text of the last compose request. "" means the pad is empty and in sync. */
@@ -1363,74 +1328,15 @@ export function Kiosk({ initialMenu, initialMenus, providers, embedded = false }
     stopVoiceRef.current = stopVoice;
   }, [stopVoice]);
 
-  /**
-   * Start a new session for a menu. Used for the first load, the menu switcher,
-   * and a freshly imported menu. Any open voice loop stops first.
-   */
-  const switchMenu = useCallback(
-    async (menuId: string, override?: { menu: Menu; menus: MenuSummary[]; persisted: boolean }): Promise<boolean> => {
-      if (busyRef.current) return false;
-      stopVoice();
-      cancelActiveCapture();
-      clearLiveTimer();
-      clearClarifyTimer();
-      pendingComposeRef.current = null;
-      pendingComposeExplicitRef.current = false;
-      setApplying(false);
-      setComposeUnresolved(false);
-      busyRef.current = true;
-      setPhase("starting");
-      setError(null);
-      setPrompt(null);
-      setNotice(null);
-      setPlacedOrder(null);
-      setSlipOpen(false);
-      setAnnouncement("");
-      try {
-        const response = await fetch("/api/session", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ menuId }),
-        });
-        const data: unknown = await response.json().catch(() => null);
-        if (!response.ok) {
-          setError(readApiError(data));
-          busyRef.current = false;
-          setPhase("error");
-          return false;
-        }
-        const session = data as SessionJson;
-        const nextMenu = override?.menu ?? session.menu;
-        setSessionId(session.sessionId);
-        setCart(session.cart);
-        if (nextMenu && nextMenu.id === session.menuId) setMenu(nextMenu);
-        if (override?.menus) setMenus(override.menus);
-        resetComposer();
-        busyRef.current = false;
-        setPhase("ready");
-        if (override) {
-          setNotice(
-            override.persisted
-              ? `${override.menu.name} is ready. Type or say your order.`
-              : `${override.menu.name} is ready for this session.`,
-          );
-        }
-        return true;
-      } catch {
-        setError("Network error. Check your connection and try again.");
-        busyRef.current = false;
-        setPhase("error");
-        return false;
-      }
-    },
-    [cancelActiveCapture, clearClarifyTimer, clearLiveTimer, resetComposer, stopVoice],
-  );
-
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        const response = await fetch("/api/session", { method: "POST" });
+        const response = await fetch("/api/session", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ menuId: menu.id }),
+        });
         const data: unknown = await response.json().catch(() => null);
         if (cancelled) return;
         if (!response.ok) {
@@ -1452,7 +1358,7 @@ export function Kiosk({ initialMenu, initialMenus, providers, embedded = false }
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [menu.id]);
 
   useEffect(() => {
     textRef.current = text;
@@ -1467,18 +1373,18 @@ export function Kiosk({ initialMenu, initialMenus, providers, embedded = false }
   }, [vadTick]);
 
   useEffect(() => {
-    if (embedded) return;
-    // Read the saved theme after hydration so the first client render matches the server.
-    const timer = window.setTimeout(() => {
-      try {
-        const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
-        if (saved === "day" || saved === "night") setTheme(saved);
-      } catch {
-        // Storage can be blocked. Night mode stays.
-      }
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, [embedded]);
+    const node = inlineSlipRef.current;
+    if (!node || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (entry) setSlipInView(entry.isIntersecting);
+      },
+      { threshold: 0.12 },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -1569,7 +1475,7 @@ export function Kiosk({ initialMenu, initialMenus, providers, embedded = false }
     const node = textareaRef.current;
     if (!node) return;
     node.style.height = "auto";
-    const next = Math.min(Math.max(node.scrollHeight, 118), 220);
+    const next = Math.min(Math.max(node.scrollHeight, 148), 300);
     node.style.height = `${next}px`;
     if (liveActive) node.scrollTop = node.scrollHeight;
   }, [displayText, liveActive]);
@@ -1671,41 +1577,6 @@ export function Kiosk({ initialMenu, initialMenus, providers, embedded = false }
     window.setTimeout(() => textareaRef.current?.focus(), 80);
   }
 
-  function toggleTheme(): void {
-    setTheme((current) => {
-      const next: KioskTheme = current === "night" ? "day" : "night";
-      try {
-        window.localStorage.setItem(THEME_STORAGE_KEY, next);
-      } catch {
-        // Storage can be blocked. The choice still holds for this visit.
-      }
-      return next;
-    });
-  }
-
-  function handleSelectMenu(value: string): void {
-    if (!value || value === menu.id || locked || applying) return;
-    void switchMenu(value);
-  }
-
-  async function handleImported(result: MenuImportJson): Promise<void> {
-    const ok = await switchMenu(result.menu.id, {
-      menu: result.menu,
-      menus: result.menus,
-      persisted: result.persisted,
-    });
-    setImportOpen(false);
-    if (ok) {
-      setMenuOpen(false);
-      window.setTimeout(() => textareaRef.current?.focus(), 140);
-    }
-  }
-
-  function handlePickItem(itemName: string): void {
-    if (locked) return;
-    appendPhrase(itemName);
-  }
-
   const updating = applying || phase === "transcribing" || phase === "confirming";
   const listeningActive = phase === "listening" || phase === "hearing";
   const dirty = displayText.trim() !== lastComposed;
@@ -1715,41 +1586,31 @@ export function Kiosk({ initialMenu, initialMenus, providers, embedded = false }
     !locked && !applying && !composeUnresolved && !prompt && !liveActive && cart.lines.length > 0 && !dirty;
   const canClear = !locked && !applying && !liveActive && cart.lines.length > 0;
 
+
+  const itemCounts: Record<string, number> = {};
+  for (const line of cart.lines) {
+    itemCounts[line.itemId] = (itemCounts[line.itemId] ?? 0) + line.quantity;
+  }
+
   let statusText: string;
-  if (phase === "starting") statusText = "Starting the kiosk…";
-  else if (phase === "error") statusText = "The kiosk is offline.";
-  else if (phase === "confirming" || (applying && !liveActive)) statusText = "Updating order…";
-  else if (phase === "transcribing") statusText = liveActive ? "Finishing order…" : "Updating order…";
-  else if (phase === "hearing") statusText = "Hearing you — order updates live.";
-  else if (phase === "listening") statusText = "Listening — speak, then pause.";
-  else if (prompt) statusText = "Not applied. Edit the pad or pick from the menu.";
+  if (phase === "starting") statusText = "Opening the counter…";
+  else if (phase === "error") statusText = "The counter is offline.";
+  else if (phase === "confirming" || (applying && !liveActive)) statusText = "Updating the slip…";
+  else if (phase === "transcribing") statusText = liveActive ? "Finishing your words…" : "Updating the slip…";
+  else if (phase === "hearing") statusText = "Hearing you. The slip updates live.";
+  else if (phase === "listening") statusText = "Listening. Speak, then pause.";
+  else if (prompt) statusText = "One thing to clear up.";
   else if (notice) statusText = notice;
-  else if (dirty) statusText = "Applies as you type · Enter to apply now";
-  else if (cart.lines.length > 0) statusText = "Order in sync. Edit the pad to change it.";
-  else statusText = providers.speechInput ? "Type your order, or tap the mic." : "Type your order. It applies as you go.";
+  else if (dirty) statusText = "Applies as you type. Press Enter to apply now.";
+  else if (cart.lines.length > 0) statusText = "Slip in sync. Edit the pad to change it.";
+  else statusText = providers.speechInput ? "Say your order, or type it above." : "Type your order. It applies as you go.";
 
-  const starters = STARTER_PHRASES[menu.id] ?? menu.items.filter((item) => item.available).slice(0, 3).map((item) => item.name);
-  const followUps = FOLLOW_UP_PHRASES[menu.id] ?? (starters[0] ? ["Make it two", starters[0]] : ["Make it two"]);
-  const chips = cart.lines.length > 0 ? followUps.slice(0, 3) : starters.slice(0, 3);
-  const placeholder = PLACEHOLDERS[menu.id] ?? `Try "${menu.items[0]?.name ?? "a coffee"}" or describe your whole order`;
-
-  const selectorOptions = menus.map((item) => ({ value: item.id, label: item.name }));
-
-  const providerItems: Array<{ label: string; on: boolean }> = [
-    {
-      label: providers.streamingSpeechInput ? "Live voice" : providers.speechInput ? "Voice on" : "Voice off",
-      on: providers.speechInput,
-    },
-    { label: providers.speechOutput ? "Spoken replies" : "Text replies", on: providers.speechOutput },
-    { label: providers.decision === "jev" ? "Jev router" : "Local router", on: providers.decision === "jev" },
-    { label: providers.parser === "llm" ? "LLM parser" : "Local parser", on: providers.parser === "llm" },
-  ];
-
+  const suggestions = cart.lines.length > 0 ? COFFEE_FOLLOW_UPS : COFFEE_STARTERS;
   const micTooltip = !providers.speechInput
     ? "Voice input needs SARVAM_API_KEY"
     : voiceOn
       ? "Pause listening"
-      : "Start voice ordering";
+      : "Order by voice";
 
   const slipProps = {
     cart: shownCart,
@@ -1764,410 +1625,242 @@ export function Kiosk({ initialMenu, initialMenus, providers, embedded = false }
     onStartNext: handleStartNext,
   };
 
-  const controls = (
-    <div className="flex w-full min-w-0 items-center gap-1.5 sm:w-auto sm:gap-2">
-      <Select
-        id="menu-select"
-        label="Restaurant menu"
-        hideLabel
-        options={selectorOptions}
-        value={menu.id}
-        onChange={(event) => handleSelectMenu(event.target.value)}
-        disabled={locked || applying}
-        className="min-w-0 flex-1 sm:w-[204px] sm:flex-none"
-      />
-      <Button
-        type="button"
-        variant="secondary"
-        size="sm"
-        className="hidden sm:inline-flex"
-        disabled={phase === "starting" || phase === "error"}
-        onClick={() => setMenuOpen(true)}
-      >
-        <BookOpen aria-hidden="true" className="size-3.5" />
-        Browse menu
-      </Button>
-      <Button
-        type="button"
-        variant="primary"
-        size="sm"
-        className="hidden sm:inline-flex"
-        disabled={locked}
-        onClick={() => setImportOpen(true)}
-      >
-        <Sparkles aria-hidden="true" className="size-3.5" />
-        Import menu
-      </Button>
-      <Button
-        type="button"
-        variant="secondary"
-        size="iconSm"
-        aria-label="Browse menu"
-        className="sm:hidden"
-        disabled={phase === "starting" || phase === "error"}
-        onClick={() => setMenuOpen(true)}
-      >
-        <BookOpen aria-hidden="true" className="size-4" />
-      </Button>
-      <Button
-        type="button"
-        variant="primary"
-        size="iconSm"
-        aria-label="Import menu"
-        className="sm:hidden"
-        disabled={locked}
-        onClick={() => setImportOpen(true)}
-      >
-        <Sparkles aria-hidden="true" className="size-4" />
-      </Button>
-    </div>
-  );
-
   const mobileTotal = placedOrder
     ? { total: formatMoney(placedOrder.totalMinor, placedOrder.currency), label: "Order placed" }
     : {
         total: formatMoney(shownCart.subtotalMinor, shownCart.currency),
-        label: `${shownCart.itemCount} ${shownCart.itemCount === 1 ? "item" : "items"}`,
+        label: `${shownCart.itemCount} ${shownCart.itemCount === 1 ? "drink" : "drinks"}`,
       };
-  const showMobileBar = placedOrder !== null || shownCart.lines.length > 0;
-  // The embedded kiosk sits inside the landing page, so it must not add a second main landmark
-  // or a nested complementary landmark. The full-page kiosk keeps the semantic elements.
-  const MainElement = embedded ? "div" : "main";
-  const SlipElement = embedded ? "div" : "aside";
+  const showMobileBar = (placedOrder !== null || shownCart.lines.length > 0) && !slipInView && !slipOpen;
 
   return (
     <MotionConfig reducedMotion="user">
       <TooltipProvider delayDuration={250}>
-        <div
-          className={cn(
-            "relative flex flex-col overflow-x-clip bg-canvas text-fg",
-            embedded
-              ? "stage-light rounded-[28px] border border-line shadow-[0_40px_120px_rgba(0,0,0,0.55)]"
-              : "min-h-dvh",
-            theme === "day" && "kiosk-day",
-          )}
-        >
-          {!embedded ? (
-            <header className="sticky top-0 z-30 border-b border-line bg-canvas/85 backdrop-blur-md">
-              <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
-                <Link
-                  href="/"
-                  aria-label="Thela home"
-                  className="flex shrink-0 items-center gap-2.5 rounded-full py-1 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--accent)]"
-                >
-                  <ThelaMark size={30} />
-                  <ThelaWordmark className="text-[19px]" />
-                  <span className="hidden border-l border-line pl-3 font-mono text-[9.5px] font-bold tracking-[0.18em] text-fg-subtle uppercase lg:inline">
-                    Voice ordering
-                  </span>
-                </Link>
-                {controls}
-              </div>
-            </header>
-          ) : null}
+        <div className={cn("counter-light", className)}>
+          <div className="grid gap-x-10 gap-y-12 pb-16 lg:pb-0 xl:grid-cols-12">
+            <section id="menu" aria-label="Coffee menu" className="min-w-0 scroll-mt-6 xl:col-span-4">
+              <CoffeeMenu menu={menu} itemCounts={itemCounts} onAdd={appendPhrase} />
+            </section>
 
-          <MainElement
-            className={cn(
-              "relative z-10 mx-auto flex w-full max-w-6xl flex-1 flex-col",
-              embedded ? "px-4 py-5 sm:px-6 sm:py-7 lg:px-8 lg:py-8" : "px-4 pb-14 sm:px-6",
-            )}
-          >
-            {embedded ? (
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-                <p className="eyebrow flex min-w-0 items-center gap-2 text-fg-muted">
-                  <span aria-hidden="true" className="live-dot size-1.5 shrink-0 rounded-full bg-marigold" />
-                  <span className="truncate">{"// "}Live order pad · {menu.name}</span>
-                </p>
-                {controls}
-              </div>
-            ) : (
-              <div className="pt-10 sm:pt-14">
-                <p className="eyebrow flex items-center gap-2 text-fg-muted">
-                  <span aria-hidden="true" className="live-dot size-1.5 rounded-full bg-marigold" />
-                  {"// "}Order pad · {menu.name}
-                </p>
-                <h1 className="display-xl mt-5 text-[clamp(2.5rem,6.4vw,5rem)] text-fg">
-                  What can I get you<span className="text-marigold">?</span>
-                </h1>
-                <p className="mt-4 max-w-[46ch] text-[15px] leading-relaxed text-fg-muted sm:text-base">
-                  Type your whole order or tap the mic. The slip and the bill update as you type.
-                </p>
-              </div>
-            )}
+            <div className="min-w-0 xl:col-span-8">
+              <div className="grid gap-x-8 gap-y-10 lg:grid-cols-[minmax(0,1.14fr)_minmax(300px,0.86fr)] lg:items-start">
+                <section aria-label="Order pad and suggestions" className="min-w-0">
+                  <form onSubmit={handleSubmit} className="relative" aria-label="Order pad">
+                    <div className="flex items-baseline justify-between gap-4">
+                      <label htmlFor="order-text" className="text-[12.5px] font-semibold text-espresso">
+                        Your order
+                      </label>
+                      <span className="text-[12px] text-espresso-muted">Type or speak</span>
+                    </div>
 
-            <div
-              className={cn(
-                "grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(336px,376px)] lg:gap-9",
-                embedded ? "mt-6" : "mt-8",
-              )}
-            >
-              <section aria-label="Order pad and suggestions" className="min-w-0">
-                <form onSubmit={handleSubmit} className="relative" aria-label="Order pad">
-                  <label htmlFor="order-text" className="sr-only">
-                    Order pad
-                  </label>
-                  <textarea
-                    ref={textareaRef}
-                    id="order-text"
-                    value={displayText}
-                    onChange={(event) => handleTextChange(event.target.value)}
-                    onKeyDown={handlePadKeyDown}
-                    placeholder={placeholder}
-                    rows={1}
-                    readOnly={liveActive}
-                    disabled={phase === "starting" || phase === "error" || phase === "confirming"}
-                    spellCheck={true}
-                    autoCapitalize="sentences"
-                    maxLength={MAX_ORDER_TEXT_LENGTH}
-                    aria-describedby="order-pad-status"
-                    className={cn(
-                      "block min-h-[118px] w-full resize-none rounded-[22px] border border-line-strong bg-surface px-5 pt-5 pr-20 pb-14 text-[17px] leading-[1.45] font-medium text-fg shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] transition-[border-color,box-shadow] duration-200 outline-none placeholder:text-fg-subtle hover:border-fg/35 focus:border-marigold/80 focus:shadow-[0_0_0_4px_rgba(255,180,58,0.14)] disabled:opacity-60 sm:px-6 sm:pt-6 sm:text-[18px]",
-                      liveActive && "border-marigold/60",
-                    )}
-                  />
-                  <div className="absolute right-4 bottom-4">
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <span className="inline-flex" title={micTooltip}>
-                          <button
-                            type="button"
-                            aria-label={voiceOn ? "Pause listening" : "Start voice ordering"}
-                            aria-pressed={voiceOn}
-                            disabled={!providers.speechInput || locked}
-                            onClick={() => {
-                              if (voiceOn) stopVoice();
-                              else void startVoice();
-                            }}
-                            className={cn(
-                              "flex size-12 items-center justify-center rounded-full transition-[background-color,color,transform,opacity] duration-200 ease-[var(--ease-out)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-marigold active:scale-95 disabled:cursor-not-allowed disabled:opacity-45",
-                              voiceOn
-                                ? "bg-paper text-ink hover:bg-white"
-                                : providers.speechInput
-                                  ? "bg-marigold text-on-marigold hover:bg-[#ffc35f]"
-                                  : "border border-line-strong bg-transparent text-fg-muted",
-                            )}
-                          >
-                            {voiceOn ? (
-                              <Square aria-hidden="true" className="size-4 fill-current" />
-                            ) : (
-                              <Mic aria-hidden="true" className="size-5" />
-                            )}
-                          </button>
-                        </span>
-                      </TooltipTrigger>
-                      <TooltipContent side="top">{micTooltip}</TooltipContent>
-                    </Tooltip>
-                  </div>
-                </form>
+                    <div
+                      className={cn(
+                        "relative mt-3 rounded-[8px] border bg-limestone-deep/55 transition-colors duration-200",
+                        liveActive ? "border-brass-ink" : "border-ink-line-strong focus-within:border-espresso",
+                      )}
+                    >
+                      <textarea
+                        ref={textareaRef}
+                        id="order-text"
+                        value={displayText}
+                        onChange={(event) => handleTextChange(event.target.value)}
+                        onKeyDown={handlePadKeyDown}
+                        placeholder={COFFEE_PLACEHOLDER}
+                        rows={1}
+                        readOnly={liveActive}
+                        disabled={phase === "starting" || phase === "error" || phase === "confirming"}
+                        spellCheck={true}
+                        autoCapitalize="sentences"
+                        maxLength={MAX_ORDER_TEXT_LENGTH}
+                        aria-describedby="order-pad-status"
+                        className="block min-h-[148px] w-full resize-none rounded-[7px] bg-transparent px-4 pt-4 pr-16 pb-16 font-display text-[clamp(1.3rem,1.8vw,1.62rem)] leading-[1.38] font-normal tracking-[-0.012em] text-espresso placeholder:text-espresso-muted/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass-ink disabled:opacity-55 sm:px-5"
+                      />
+                      <div className="absolute right-4 bottom-4">
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <span className="inline-flex" title={micTooltip}>
+                              <button
+                                type="button"
+                                aria-label={voiceOn ? "Pause listening" : "Start voice ordering"}
+                                aria-pressed={voiceOn}
+                                disabled={!providers.speechInput || locked}
+                                onClick={() => {
+                                  if (voiceOn) stopVoice();
+                                  else void startVoice();
+                                }}
+                                className={cn(
+                                  "flex size-12 items-center justify-center rounded-full transition-[background-color,color,transform,opacity] duration-200 ease-[var(--ease-out)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass-ink active:scale-95 disabled:cursor-not-allowed disabled:opacity-40",
+                                  voiceOn && listeningActive
+                                    ? "bg-brass text-walnut hover:bg-brass-bright"
+                                    : providers.speechInput
+                                      ? "bg-espresso text-ivory hover:bg-espresso-hover"
+                                      : "border border-ink-line-strong bg-transparent text-espresso-muted",
+                                )}
+                              >
+                                {voiceOn ? (
+                                  <Square aria-hidden="true" className="size-3.5 fill-current" />
+                                ) : (
+                                  <Mic aria-hidden="true" className="size-4.5" />
+                                )}
+                              </button>
+                            </span>
+                          </TooltipTrigger>
+                          <TooltipContent side="top">{micTooltip}</TooltipContent>
+                        </Tooltip>
+                      </div>
+                    </div>
+                  </form>
 
-                <div
-                  id="order-pad-status"
-                  className="mt-3.5 flex min-h-6 flex-wrap items-center gap-x-3 gap-y-1.5"
-                >
-                  {listeningActive && providers.speechInput ? (
-                    <CanopyMeter active={listeningActive} levelRef={levelRef} />
-                  ) : null}
-                  {updating ? (
-                    <span
-                      aria-hidden="true"
-                      className="spin-slow size-3.5 rounded-full border-2 border-marigold/30 border-t-marigold"
-                    />
-                  ) : null}
-                  <p
-                    className={cn(
-                      "font-mono text-[10.5px] font-bold tracking-[0.14em] uppercase",
-                      phase === "error"
-                        ? "text-danger"
-                        : listeningActive || updating
-                          ? "text-accent"
-                          : "text-fg-muted",
-                    )}
-                  >
-                    {statusText}
-                  </p>
-                  {phase === "error" ? (
-                    <Button type="button" variant="secondary" size="sm" onClick={() => window.location.reload()}>
-                      Reload
-                    </Button>
-                  ) : null}
-                </div>
-
-                {error && phase !== "error" ? (
                   <div
-                    role="alert"
-                    className="mt-3 flex w-full items-start gap-3 rounded-2xl border border-danger-line bg-danger-bg px-4 py-3 text-left"
+                    id="order-pad-status"
+                    className="mt-3.5 flex min-h-6 flex-wrap items-center gap-x-2.5 gap-y-1.5"
                   >
-                    <span aria-hidden="true" className="mt-1.5 size-2 shrink-0 rounded-full bg-danger" />
-                    <p className="flex-1 text-[13px] leading-relaxed text-danger">{error}</p>
+                    {listeningActive && providers.speechInput ? (
+                      <VoiceMeter active={listeningActive} levelRef={levelRef} className="text-brass-ink" />
+                    ) : null}
+                    {updating ? (
+                      <span
+                        aria-hidden="true"
+                        className="spin-slow size-3.5 rounded-full border-2 border-brass-ink/25 border-t-brass-ink"
+                      />
+                    ) : null}
+                    <p
+                      role="status"
+                      aria-live="polite"
+                      className={cn(
+                        "text-[13px] leading-snug",
+                        phase === "error"
+                          ? "text-danger"
+                          : listeningActive || updating
+                            ? "text-brass-ink"
+                            : "text-espresso-muted",
+                      )}
+                    >
+                      {statusText}
+                    </p>
+                    {phase === "error" ? (
+                      <Button type="button" variant="outlineInk" size="xs" onClick={() => window.location.reload()}>
+                        Reload
+                      </Button>
+                    ) : null}
                   </div>
-                ) : null}
 
-                {prompt ? (
-                  <div
-                    role="group"
-                    aria-label="Kiosk message"
-                    className="mt-3 flex w-full items-start gap-3 rounded-2xl border border-line bg-surface p-4 text-left"
-                  >
-                    <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-marigold text-on-marigold">
-                      <Info aria-hidden="true" className="size-4" />
-                    </span>
-                    <div className="min-w-0 flex-1">
+                  {error && phase !== "error" ? (
+                    <div
+                      role="alert"
+                      className="mt-4 border-l-2 border-danger bg-danger-bg py-2.5 pr-3 pl-3.5 text-[13px] leading-relaxed text-danger"
+                    >
+                      {error}
+                    </div>
+                  ) : null}
+
+                  {prompt ? (
+                    <div
+                      role="group"
+                      aria-label="Order question"
+                      className="relative mt-5 border-y border-ink-line py-4 pr-9"
+                    >
                       {prompt.heard ? (
-                        <p className="font-mono text-[10px] tracking-[0.1em] text-fg-subtle uppercase">
+                        <p className="text-[11.5px] leading-relaxed text-espresso-muted">
                           Heard: “{prompt.heard}”
                         </p>
                       ) : null}
                       {prompt.partial ? (
-                        <p className="mb-1 font-mono text-[10px] font-bold tracking-[0.12em] text-accent uppercase">
-                          Clear items applied · one question left
+                        <p className="mt-0.5 text-[11.5px] font-medium text-brass-ink">
+                          Clear items applied. One question left.
                         </p>
                       ) : null}
-                      <p className="mt-0.5 text-[14px] leading-relaxed font-medium text-fg">{prompt.message}</p>
+                      <p className="mt-1 font-display text-[20px] leading-snug font-medium tracking-[-0.015em] text-espresso">
+                        {prompt.message}
+                      </p>
                       {prompt.candidates && prompt.candidates.length > 0 ? (
-                        <div className="mt-3 flex flex-wrap items-center gap-2" role="group" aria-label="Suggested matches">
+                        <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Suggested matches">
                           {prompt.candidates.map((candidate) => (
                             <button
                               key={candidate.id}
                               type="button"
                               disabled={locked}
                               onClick={() => handleCandidate(candidate)}
-                              className="inline-flex items-center gap-1.5 rounded-full bg-marigold px-3.5 py-2 text-left font-mono text-[10px] leading-tight font-bold tracking-[0.06em] text-on-marigold uppercase transition-colors hover:bg-[#ffc35f] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-marigold disabled:pointer-events-none disabled:opacity-40"
+                              className="rounded-[6px] border border-ink-line-strong px-3.5 py-2 text-left text-[13px] leading-tight font-medium text-espresso transition-colors duration-150 hover:border-espresso hover:bg-espresso hover:text-ivory focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass-ink disabled:pointer-events-none disabled:opacity-40"
                             >
-                              <Plus aria-hidden="true" className="size-3.5 shrink-0" />
                               {candidate.label}
                             </button>
                           ))}
                         </div>
                       ) : null}
-                      <div className="mt-3 flex flex-wrap items-center gap-2">
-                        {prompt.heard ? (
+                      {prompt.heard ? (
+                        <div className="mt-3">
                           <Button
                             type="button"
-                            variant="secondary"
+                            variant="outlineInk"
                             size="sm"
                             onClick={() => putHeardInPad(prompt.heard ?? "")}
                           >
                             <Pencil aria-hidden="true" className="size-3.5" />
                             Put in the order pad
                           </Button>
-                        ) : null}
-                        <Button type="button" variant="ghost" size="sm" onClick={() => setMenuOpen(true)}>
-                          <BookOpen aria-hidden="true" className="size-3.5" />
-                          Browse menu
-                        </Button>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      aria-label="Dismiss message"
-                      onClick={() => setPrompt(null)}
-                      className="-mt-0.5 -mr-1 flex size-8 shrink-0 items-center justify-center rounded-full text-fg-muted transition-colors hover:bg-white/[0.07] hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
-                    >
-                      <X aria-hidden="true" className="size-4" />
-                    </button>
-                  </div>
-                ) : null}
-
-                <div className="mt-7 flex flex-col gap-3">
-                  <p className="eyebrow text-fg-subtle">{cart.lines.length > 0 ? "Quick add" : "Try an order"}</p>
-                  <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0">
-                    {chips.map((sample) => (
+                        </div>
+                      ) : null}
                       <button
-                        key={sample}
                         type="button"
-                        disabled={locked}
-                        onClick={() => appendPhrase(sample)}
-                        className="shrink-0 rounded-full border border-line bg-white/[0.03] px-4 py-2 text-[13px] leading-none font-medium text-fg-muted transition-colors hover:border-marigold/70 hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:pointer-events-none disabled:opacity-40"
+                        aria-label="Dismiss message"
+                        onClick={() => setPrompt(null)}
+                        className="absolute top-3.5 right-0 flex size-8 items-center justify-center rounded-full text-espresso-muted transition-colors hover:bg-espresso/[0.06] hover:text-espresso focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass-ink"
                       >
-                        {sample}
+                        <X aria-hidden="true" className="size-4" />
                       </button>
-                    ))}
+                    </div>
+                  ) : null}
+
+                  <div className="mt-8">
+                    <p className="text-[12px] text-espresso-muted">
+                      {cart.lines.length > 0 ? "Try next" : "Try saying"}
+                    </p>
+                    <div className="mt-2 flex flex-col items-start gap-2">
+                      {suggestions.slice(0, 3).map((sample) => (
+                        <button
+                          key={sample}
+                          type="button"
+                          disabled={locked}
+                          onClick={() => appendPhrase(sample)}
+                          className="text-left text-[14px] leading-relaxed text-espresso underline decoration-ink-line-strong decoration-1 underline-offset-[5px] transition-colors duration-150 hover:text-brass-ink hover:decoration-brass-ink focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brass-ink disabled:pointer-events-none disabled:opacity-40"
+                        >
+                          {sample}
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                </div>
 
-                {showMobileBar ? (
-                  <div className="sticky bottom-3 z-20 mt-6 lg:hidden">
-                    <button
-                      type="button"
-                      onClick={() => setSlipOpen(true)}
-                      className="flex w-full items-center justify-between gap-3 rounded-full border border-ink/10 bg-paper px-5 py-3.5 text-ink shadow-[0_18px_50px_rgba(0,0,0,0.55)] transition-transform duration-200 ease-[var(--ease-out)] active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-marigold"
-                    >
-                      <span className="flex items-center gap-2.5 font-mono text-[10.5px] font-bold tracking-[0.12em] uppercase">
-                        <ReceiptText aria-hidden="true" className="size-4" />
-                        {mobileTotal.label} · View slip
-                      </span>
-                      <span className="font-mono text-[15px] font-bold tabular-nums">{mobileTotal.total}</span>
-                    </button>
-                  </div>
-                ) : null}
-              </section>
-
-              <SlipElement className={cn("hidden lg:sticky lg:block", embedded ? "lg:top-6" : "lg:top-24")}>
-                <OrderSlip {...slipProps} />
-              </SlipElement>
-            </div>
-          </MainElement>
-
-          {!embedded ? (
-            <footer className="relative z-10 border-t border-line">
-              <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 py-5 text-center sm:flex-row sm:px-6 sm:text-left">
-                <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5">
-                  <span className="font-mono text-[10px] font-bold tracking-[0.14em] text-fg-muted uppercase">
-                    Thela · Open-source voice ordering
-                  </span>
-                  <a
-                    href={REPO_URL}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-sm font-mono text-[10px] font-bold tracking-[0.14em] text-fg-muted uppercase underline-offset-4 transition-colors hover:text-fg hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
-                  >
-                    <GithubIcon className="size-3.5" />
-                    GitHub
-                  </a>
-                  <span className="font-mono text-[10px] font-bold tracking-[0.14em] text-fg-muted uppercase">MIT</span>
-                </div>
-                <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
-                  <ul aria-label="Active providers" className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5">
-                    {providerItems.map((item) => (
-                      <li key={item.label} className="inline-flex items-center gap-1.5">
-                        <span
-                          aria-hidden="true"
-                          className={cn("inline-block size-1.5 rounded-full", item.on ? "bg-success" : "bg-fg-subtle/60")}
-                        />
-                        <span className="font-mono text-[10px] font-medium tracking-[0.12em] text-fg-muted uppercase">
-                          {item.label}
+                  {showMobileBar ? (
+                    <div className="fixed inset-x-4 bottom-3 z-30 mx-auto max-w-[640px] lg:hidden">
+                      <button
+                        type="button"
+                        onClick={() => setSlipOpen(true)}
+                        className="flex w-full items-center justify-between gap-3 rounded-[8px] border border-ivory-line bg-espresso px-4 py-3.5 text-ivory shadow-[var(--shadow-bar)] transition-transform duration-200 ease-[var(--ease-out)] active:scale-[0.995] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass"
+                      >
+                        <span className="text-[13px] font-medium">
+                          {mobileTotal.label}
+                          <span className="ml-2 font-normal text-ivory-muted">View slip</span>
                         </span>
-                      </li>
-                    ))}
-                  </ul>
-                  <button
-                    type="button"
-                    onClick={toggleTheme}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 font-mono text-[10px] font-bold tracking-[0.12em] text-fg-muted uppercase transition-colors hover:border-line-strong hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
-                  >
-                    {theme === "night" ? (
-                      <Sun aria-hidden="true" className="size-3" />
-                    ) : (
-                      <Moon aria-hidden="true" className="size-3" />
-                    )}
-                    {theme === "night" ? "Day mode" : "Night mode"}
-                  </button>
-                </div>
+                        <Price value={mobileTotal.total} className="text-[14px] font-bold" />
+                      </button>
+                    </div>
+                  ) : null}
+                </section>
+
+                <aside className="hidden min-w-0 lg:sticky lg:top-8 lg:block">
+                  <OrderSlip {...slipProps} />
+                </aside>
               </div>
-            </footer>
-          ) : null}
 
-          <MenuDrawer menu={menu} isOpen={menuOpen} onOpenChange={setMenuOpen} onPickItem={handlePickItem} />
-
-          <ImportMenuDialog
-            isOpen={importOpen}
-            onOpenChange={setImportOpen}
-            canUseAi={providers.menuImport}
-            onImported={handleImported}
-          />
+              <div ref={inlineSlipRef} className="mt-8 lg:hidden">
+                <OrderSlip {...slipProps} />
+              </div>
+            </div>
+          </div>
 
           <Sheet open={slipOpen} onOpenChange={setSlipOpen}>
-            <SheetContent title="Your order slip" className="kiosk-day bg-paper px-4 pt-16 pb-4 sm:max-w-[430px] sm:px-6">
+            <SheetContent title="Your order slip" className="bg-paper px-4 pt-14 pb-4 sm:max-w-[430px] sm:px-6">
               <div className="min-h-0 flex-1 overflow-y-auto px-1 pb-4">
                 <OrderSlip {...slipProps} />
               </div>

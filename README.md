@@ -1,45 +1,43 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="brand/wordmark-dark.svg">
-    <img src="brand/wordmark.svg" alt="Thela — voice ordering for restaurant kiosks" width="440">
+    <img src="brand/wordmark.svg" alt="Thela Coffee" width="380">
   </picture>
 </p>
 
 <p align="center">
   <a href="https://github.com/pratham-darooka/thela/actions/workflows/ci.yml"><img src="https://github.com/pratham-darooka/thela/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-1B1613" alt="MIT License"></a>
-  <img src="https://img.shields.io/badge/node-%3E%3D22-1B1613" alt="Node 22 or later">
-  <img src="https://img.shields.io/badge/evals-26%2F26%20exact%20cart-FF7A1A" alt="Local evals: 26 of 26 cases with an exact cart match">
-  <img src="https://img.shields.io/badge/UI-Radix%20%2B%20Motion-1B1613" alt="Radix primitives and Motion">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-1B1410" alt="MIT License"></a>
+  <img src="https://img.shields.io/badge/node-%3E%3D22-1B1410" alt="Node 22 or later">
+  <img src="https://img.shields.io/badge/evals-34%2F34%20exact%20cart-C6975A" alt="Local evals: 34 of 34 cases with an exact cart match">
+  <img src="https://img.shields.io/badge/tests-208%20passing-1B1410" alt="208 unit and contract tests">
 </p>
 
-<h1 align="center">Say it once. Watch the order build.</h1>
+<h1 align="center">Coffee, ordered out loud.</h1>
 
 <p align="center">
-  Thela is the open-source voice layer for restaurant kiosks.<br>
-  A guest types or speaks an order. One live order pad updates the bill as they go, and one tap confirms it at the POS.
-</p>
-
-<p align="center">
-  <a href="docs/media/walkthrough.mp4">
-    <img src="docs/media/walkthrough.gif" alt="22-second walkthrough: typing an order, correcting it in place, adding a roll, and placing the order" width="820">
-  </a>
+  Thela Coffee is a small, high-end coffee counter and a working demo of Thela.<br>
+  Five drinks, real customisations, one order pad, and one paper slip that prints as you speak or tap.
 </p>
 
 <p align="center">
-  <sub><a href="docs/media/walkthrough.mp4">Watch the walkthrough (MP4, 420 KB)</a> · Recorded locally with no API keys</sub><br>
-  <sub><strong>Live demo:</strong> <a href="https://thela-tawny.vercel.app">thela-tawny.vercel.app</a> · <strong>Kiosk:</strong> <a href="https://thela-tawny.vercel.app/kiosk">/kiosk</a></sub>
+  <a href="https://thela-tawny.vercel.app"><strong>Live demo</strong></a> · <a href="https://thela-tawny.vercel.app/kiosk">Full-screen counter</a> · <a href="https://github.com/pratham-darooka/thela">Source</a>
+</p>
+
+<p align="center">
+  <img src="docs/media/order-pad.png" alt="Thela Coffee counter with a five-drink menu, a live order pad, and a paper slip showing two Flat Whites with oat milk for ₹620" width="860">
 </p>
 
 ## Why Thela
 
-- **A waiter with an order pad, not a chatbot.** The kiosk is a street-cart counter at night: black canvas, a live order pad, and a paper slip that prints itself as the guest talks. The slip shows line items, options, kitchen notes, a rolling total, and a stamped confirmation. There is no chat window.
-- **Real-time voice, not a clip at the end.** Sarvam Realtime Streaming writes partial transcripts into the order pad while the guest speaks. A throttled dry-run parse labels the slip `Live preview` and disables Confirm until the final transcript applies once through the authoritative turn path. If the stream drops or stalls, the recorded clip falls back to REST speech to text automatically.
-- **It understands how guests really order.** Small spelling errors ("afghani chap") and short names ("lassi") resolve. "Ek", "do", and Devanagari numbers count as quantities. Two items in one spoken sentence work. When a name fits two dishes, Thela asks with tappable candidates, and any clear items in the same request are applied first. "Remove one lassi" lowers the quantity instead of dropping the line.
-- **Clarifications sit right under the pad.** An unreadable phrase never flashes errors while the guest types. A prompt waits for a 650 ms quiet beat, names the unclear words, and offers real menu candidates. A check on the pad or a tap on a candidate resolves it.
-- **Any menu can be imported.** Paste text or upload a PDF, menu photo, text file, or Thela JSON. AI reads items, prices, sizes, and add-ons into Thela format. Core then checks every rule and price before the menu goes live. The Sadak Chaap menu is only demo seed data.
-- **Swap any provider.** Speech in, speech out, intent routing, order parsing, menus, sessions, orders, and menu drafting all arrive through ports. Sarvam can cover speech in and out with one key. Local rule-based adapters keep the demo working with zero keys.
-- **Tested like a product.** 192 unit and contract tests and 26 deterministic evals cover the turn flow, real-time previews, voice stream relay and fallback, destructive corrections, fuzzy and Hinglish matching, clarification candidates, partial orders, provider contracts, and menu import. Both seed menus pass with a 100% exact cart match.
+Thela is the open-source voice layer for ordering counters. The demo shows one use case from end to end: a guest orders coffee at a quiet counter, and the slip keeps up.
+
+- **One counter, not a chat window.** The menu, the order pad, and the paper slip share one state. There are no chat bubbles, no bot avatar, and no second pricing path.
+- **The menu is the interface.** Each of the five drinks expands inline into real radio and checkbox controls. Every option shows its price delta. Add writes a valid phrase, such as `2 Flat White with Oat Milk, Extra Shot, Light Sugar`, into the same pad that accepts typing and voice.
+- **Real-time voice.** With `SARVAM_API_KEY`, the mic streams one utterance at a time through Sarvam Realtime Streaming. Partial transcripts write into the pad, a throttled dry-run parse marks the slip `Live preview`, and Confirm stays off until the final transcript applies once. A failed or stalled stream falls back to the recorded REST clip.
+- **It understands how people order coffee.** Short names, typos, Hinglish numbers, and follow-ups work. `2 flat whites with oat milk`, `cold brew with no ice`, `make it one`, `without oat milk`, and `remove the cold brew` all update the same slip. `no sugar` and `no ice` act as choices when the menu names those options.
+- **Any menu stays data.** The web demo opens Thela Coffee by default. The menu import CLI and API remain in the repo for other menus, including the Mocha House sample and the Sadak Chaap seed menu.
+- **Tested like a product.** 208 unit and contract tests and 34 deterministic evals cover menu-to-phrase round trips, the coffee menu, live previews, voice stream relay and fallback, destructive corrections, fuzzy and Hinglish matching, clarifications, provider contracts, and menu import. All three menus pass with a 100% exact cart match.
 
 ## Quick start
 
@@ -50,44 +48,35 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000 for the landing page and the embedded live kiosk, or http://localhost:3000/kiosk for the full-screen kiosk. The demo loads the Sadak Chaap seed menu by default. It works without API keys: the local rule-based router and parser handle every order. To use the fictional sample menu, run `MENU_ID=mocha-house npm run dev`.
+Open http://localhost:3000 for the editorial page and live counter, or http://localhost:3000/kiosk for the full-screen kiosk. The demo loads Thela Coffee. It works without API keys: the local rule-based router and parser handle every order. To open another seed menu, run `MENU_ID=mocha-house npm run dev` or `MENU_ID=sadak-chaap npm run dev`.
 
 ```text
-Start / try
-├── Type "2 full afghani chaap with sweet lassi"      → 2× Afghani Chaap + Sweet Lassi   ₹1,196
-├── Add ", make it one"                               → 1× Afghani Chaap + Sweet Lassi     ₹598
-├── Add ", no sweet lassi"                            → 1× Afghani Chaap (Full)            ₹459
-├── Add ", add a chaap tikka roll with roomali"       → + Chaap Tikka Roll (Roomali)       ₹768
-├── Confirm order                                     → Order placed · order-001 · slip stamped
-└── Try "I'd like a lassi"                            → asks Mango Lassi or Sweet Lassi
+Try the counter
+├── Type "2 flat whites with oat milk"              → 2× Flat White, Oat Milk            ₹620
+├── Add ", make it one"                             → 1× Flat White, Oat Milk            ₹310
+├── Add ", add a cold brew with less ice"           → + Cold Brew, Less Ice              ₹580
+├── Open Cold Brew, change the ice and milk, Add    → the phrase writes into the pad
+├── Confirm order                                   → Order placed · order-001 · slip stamped
+└── Try "a mocha with white chocolate and no sugar"  → Caffè Mocha, White Chocolate, No Sugar
 ```
 
-<p align="center">
-  <img src="docs/media/order-pad.png" alt="Thela kiosk with a live order pad and a paper order slip showing two Full Afghani Chaap with Sweet Lassi and one Chaap Tikka Roll with Roomali for ₹1,505" width="820">
-</p>
+The counter shows `Live preview` on the slip while a live voice partial is parsed. Confirm stays disabled until the final transcript agrees with the pad.
 
-## Smarter order taking
+## Thela Coffee
 
-| Input | What Thela does |
-| --- | --- |
-| `malai chap` | Fuzzy alias match resolves to Malai Chaap when one dish fits. |
-| `do full afghani chap` | Hinglish quantity plus a typo: 2× Full Afghani Chaap. |
-| `ek large oat milk latte` | 1× large oat milk latte with every option kept. |
-| `I'll take a chaap tikka roll and a sweet lassi` | One spoken sentence adds both items in order. |
-| `I'd like a lassi` | Asks Mango Lassi or Sweet Lassi with tappable candidates. Removal prefers a lassi already in the order. |
-| `one full afghani chaap and a pepsi` | Adds the chaap, keeps the draft, and asks about the pepsi. |
-| `remove one afghani chaap` | Lowers the line quantity by one when more than one is on the slip. |
-| `paneer tikka, extra spicy` | With an LLM key, adds a kitchen note to the line (`setNote`, `addLine.note`). Notes print on the slip and never change the price. |
+| Drink | Base | Customisations |
+| --- | --- | --- |
+| Espresso | ₹160 | Doppio or Ristretto. Extra shot +₹50. |
+| Flat White | ₹260 | 8 oz or 12 oz +₹60. Whole, oat +₹50, or skim milk. No, light, or regular sugar. Extra shot +₹50, vanilla +₹40, cinnamon +₹20. |
+| Cappuccino | ₹240 | Size, milk, sugar, and extras. |
+| Caffè Mocha | ₹290 | Size, milk, dark or white chocolate +₹20, and sugar. |
+| Cold Brew | ₹270 | 300 ml or 450 ml +₹80. Regular, less, or no ice. No, whole +₹30, or oat +₹50 milk. Sugar. Cold foam +₹60 or extra shot +₹50. |
 
-The local parser and the LLM parser return the same structured clarifications (`reason`, `sourceText`, `candidates`) and the same audit-friendly patch contract. The LLM path adds kitchen notes, one self-repair round for malformed output, one feedback retry for a rejected patch, and a menu shortlist for large menus.
+The page and `/kiosk` share `apps/demo/src/components/coffee/coffee-counter.tsx`. Presentation lives in `coffee-menu.tsx`, `order-slip.tsx`, and `coffee-hero.tsx`. The hero uses Hairline's `Sieve` figure, themed through six CSS variables in `globals.css`.
 
 ## Import any menu
 
-Menus are data. The Sadak Chaap file is a Swiggy snapshot for testing. Bring your own menu through the `Import menu` dialog or the CLI.
-
-<p align="center">
-  <img src="docs/media/import-menu.png" alt="Import a menu dialog with a file drop zone, AI status note, and Validate and import button" width="720">
-</p>
+The web demo focuses on the coffee counter. Menu import stays available through the CLI and `/api/menus/import`.
 
 ```bash
 # Paste text, a PDF, a menu photo, or a .txt/.md file. AI reads it into Thela format.
@@ -104,13 +93,7 @@ npm run import-menu -- --file my-menu.json
 | `.png`, `.jpg`, `.webp` | Vision-capable LLM reads items, variants, and add-ons from the photo |
 | Thela `.json` | `parseMenu` validates locally. No key needed. |
 
-The AI returns a draft. Core `buildMenuFromDraft` assigns ids, derives speech aliases, turns absolute variant prices into deltas from the default variant, and clamps add-on limits. `parseMenu` validates the result. If validation fails, the reason goes back to the model once. The demo saves imported menus to `data/menus` when the disk is writable, and switches the kiosk to the new menu.
-
-AI import uses the same `LLM_API_KEY`, `LLM_BASE_URL`, and `LLM_MODEL` as the order parser. Any OpenAI-compatible chat completions endpoint works. See [docs/menus.md](docs/menus.md) for the format and limits.
-
-<p align="center">
-  <img src="docs/media/menu-drawer.png" alt="Searchable collapsible menu drawer showing Mango Lassi and Sweet Lassi search results" width="820">
-</p>
+The AI returns a draft. Core `buildMenuFromDraft` assigns ids, derives speech aliases, turns absolute variant prices into deltas from the default variant, and clamps add-on limits. `parseMenu` validates the result. The CLI saves a validated Thela JSON file. See [docs/menus.md](docs/menus.md) for the format and limits.
 
 ## Architecture
 
@@ -119,7 +102,7 @@ The core has zero runtime dependencies. Every outside service goes through a por
 ```mermaid
 flowchart LR
   subgraph Driving["Driving adapters"]
-    Web["Next.js landing, kiosk routes, and UI"]
+    Web["Next.js editorial page, /kiosk, and API routes"]
     CLI["import-menu CLI"]
   end
   subgraph Core["packages/core (pure TypeScript)"]
@@ -152,23 +135,24 @@ flowchart LR
 
 | Package | Role |
 | --- | --- |
-| [`packages/core`](packages/core) | Domain, ports, `applyPatch` (including notes and clarification-aware turns), `KioskSessionService` (with dry-run `previewText`), `MenuImportService`, `buildMenuFromDraft` |
-| [`packages/adapters`](packages/adapters) | Sarvam REST and realtime speech to text, text to speech, voice stream relay, Jev, ElevenLabs, LLM parser and menu drafter, file catalog, in-memory store and sink, rule-based router and parser, menu file reader, CLI |
+| [`packages/core`](packages/core) | Domain, ports, `applyPatch`, `KioskSessionService` (with dry-run `previewText`), `MenuImportService`, `buildMenuFromDraft` |
+| [`packages/adapters`](packages/adapters) | Sarvam REST and realtime speech to text, voice stream relay, text to speech, Jev, ElevenLabs, LLM parser and menu drafter, file catalog, in-memory store and sink, rule-based router and parser, menu file reader, CLI |
 | [`packages/evals`](packages/evals) | Utterance files, runner with clarification checks, report formatter, CLI |
-| [`apps/demo`](apps/demo) | Next.js 16 landing page and kiosk, API routes, runtime wiring, Night Counter UI |
+| [`apps/demo`](apps/demo) | Next.js 16 editorial coffee counter, `/kiosk`, API routes, local WebSocket server, runtime wiring, Thela Coffee UI |
 
-Read [docs/architecture.md](docs/architecture.md) for the turn flow, the live compose pipeline, clarification handling, order patch operations, and routes.
+Read [docs/architecture.md](docs/architecture.md) for the turn flow, real-time voice, clarifications, patch rules, and routes.
 
 ## Providers
 
 | Variable | Provider | Effect when set | Default when absent |
 | --- | --- | --- | --- |
-| `SARVAM_API_KEY` | Sarvam | Hands-free live voice input. Realtime Streaming with `saaras:v4` partials, plus a REST clip fallback. `SARVAM_STT_LANGUAGE` defaults to `auto`. | Mic off. Typing works. |
-| `SARVAM_TTS` + `SARVAM_TTS_MODEL`, `SARVAM_TTS_SPEAKER`, `SARVAM_TTS_LANGUAGE` | Sarvam TTS | Spoken replies with Bulbul when `SARVAM_TTS=on` and no ElevenLabs key is set. `bulbul:v4-flash` by default. | Text replies only. |
+| `SARVAM_API_KEY` | Sarvam | Live voice input with Realtime Streaming `saaras:v4` partials and a REST clip fallback. Also enables Sarvam TTS when `SARVAM_TTS=on` and no ElevenLabs key is set. | Mic off. Typing works. |
+| `SARVAM_STT_MODEL`, `SARVAM_STT_LANGUAGE` | Sarvam | Realtime model and language. Streaming needs `saaras:v4`. Language is `auto` or a realtime code such as `en-IN`, `hi-IN`, or `or-IN`. | `saaras:v4`, `auto` |
 | `JEV_API_KEY` | TypeSafe Jev | Intent routing for spoken turns | Local rule-based router |
 | `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL` | Any OpenAI-compatible endpoint | Order parsing, kitchen notes, LLM clarifications, and AI menu import | Local parser; AI import off |
-| `ELEVENLABS_API_KEY` | ElevenLabs | Spoken replies. Takes priority over Sarvam TTS. | Sarvam TTS when on, else text only. |
-| `MENU_ID`, `MENU_DIR` | Demo | Menu to load and menu directory | `sadak-chaap`, repo `examples/menus` |
+| `ELEVENLABS_API_KEY` | ElevenLabs | Spoken replies. Takes priority over Sarvam TTS. | Sarvam TTS when on, else text only |
+| `SARVAM_TTS`, `SARVAM_TTS_MODEL`, `SARVAM_TTS_SPEAKER`, `SARVAM_TTS_LANGUAGE` | Sarvam TTS | Bulbul replies when `SARVAM_TTS=on` and ElevenLabs is absent. | Off |
+| `MENU_ID`, `MENU_DIR` | Demo | Menu to load and menu directory | `thela-coffee`, repo `examples/menus` |
 
 Copy [.env.example](.env.example) to `apps/demo/.env.local` and restart the dev server. Keys are server-side only. See [docs/adapters.md](docs/adapters.md) for endpoint shapes and live test status.
 
@@ -180,8 +164,9 @@ npm run eval
 
 | Menu | Cases | Cart exact match | Clarification rate | Latency p50 / p95 |
 | --- | --- | --- | --- | --- |
-| Mocha House | 14/14 | 100.0% | 10.0% (3/30 turns) | 0 ms / 2 ms |
-| Sadak Chaap | 12/12 | 100.0% | 12.5% (4/32 turns) | 3 ms / 7 ms |
+| Thela Coffee | 8/8 | 100.0% | 7.7% (1/13 turns) | 1 ms / 102 ms |
+| Mocha House | 14/14 | 100.0% | 10.0% (3/30 turns) | 1 ms / 2 ms |
+| Sadak Chaap | 12/12 | 100.0% | 12.5% (4/32 turns) | 5 ms / 11 ms |
 
 Local runs use zero tokens. `npm run eval -- --mode live` runs the same cases through Jev and the LLM parser. Cases and reports live in [docs/evals.md](docs/evals.md) and [packages/evals](packages/evals).
 
@@ -190,11 +175,11 @@ Local runs use zero tokens. `npm run eval -- --mode live` runs the same cases th
 | Guide | Contents |
 | --- | --- |
 | [Quick start](docs/quickstart.md) | Demo flow, environment variables, commands |
-| [Architecture](docs/architecture.md) | Ports, turn flow, clarifications, notes, live compose, patch rules, routes, Night Counter UI |
-| [Menus and import](docs/menus.md) | Import from PDF, photo, text, or JSON. Thela menu format. Seed data notes. |
+| [Architecture](docs/architecture.md) | Ports, turn flow, clarifications, real-time voice, live compose, patch rules, routes, Thela Coffee UI |
+| [Menus and import](docs/menus.md) | Import from PDF, photo, text, or JSON. Thela menu format. Seed menus. |
 | [Adapters](docs/adapters.md) | Provider endpoints, local parser rules, LLM behaviour, live verification notes |
 | [Evals](docs/evals.md) | How to run and add eval cases, clarification checks |
-| [Deploy](docs/deploy.md) | Production build, Vercel, production checklist |
+| [Deploy](docs/deploy.md) | Production build, Vercel, WebSockets, production checklist |
 | [Vision](VISION.md) | Business model, KPI catalogue, event schema plan, build sequence |
 | [Launch playbook](MARKETING.md) | Positioning, channel plan, launch posts, outreach scripts |
 
@@ -202,14 +187,20 @@ Local runs use zero tokens. `npm run eval -- --mode live` runs the same cases th
 
 | Command | Purpose |
 | --- | --- |
-| `npm run dev` | Start the demo on port 3000 |
+| `npm run dev` | Start the editorial page and counter on port 3000 |
 | `npm run build` | Build the demo for production |
-| `npm run start` | Serve the production build |
+| `npm run start` | Serve the production build with the local WebSocket relay |
 | `npm run typecheck` | Type-check packages, tests, and the demo |
 | `npm run lint` | Run ESLint |
 | `npm test` | Run Vitest unit and contract tests |
-| `npm run eval` | Run local evals for both menus |
+| `npm run eval` | Run local evals for all three menus |
 | `npm run import-menu -- --help` | Import a menu to Thela JSON |
+
+## Design
+
+Thela Coffee uses a warm editorial counter system. A dark walnut room (`#1B1410`) holds the hero and closing band. A lit limestone counter (`#EAE0D1`) holds the menu, order pad, and the only raised object, an ivory paper slip (`#FBF5EB`). Espresso ink (`#221913`) carries text. Brass (`#C6975A`, and `#7A5326` on light) marks live voice, focus, and selection. Fraunces sets display and drink names, Hanken Grotesk carries UI copy, and Space Mono prints prices and receipt data. Labels stay sentence case. There are no gradients, glows, emoji icons, or tracked capitals.
+
+The hero figure is [`@lucasmarkes/hairline`](https://github.com/lucasmarkes/hairline) by Lucas Marques. The design pass followed [Unslop](https://github.com/heydamir/unslop) by Damir Sokolovsky (CC BY 4.0) and [Hallmark](https://github.com/Nutlope/hallmark) by Together AI. Component references came from [21st.dev](https://21st.dev) listings for quantity steppers, accordions, and radio groups, and `21st check` reviewed the changed UI files. The design rules for contributors are in [AGENTS.md](AGENTS.md).
 
 ## Contributing
 
@@ -222,10 +213,6 @@ Thela is open source under the MIT License. Contributions are welcome and there 
 - Report vulnerabilities privately through [SECURITY.md](SECURITY.md).
 - Read [GOVERNANCE.md](GOVERNANCE.md) for roles, decisions, and releases.
 
-## Design
-
-Thela uses the **Night Counter** design system: a street-cart counter at night, a black canvas, warm paper slips, and one marigold accent. Geist sets the display headlines, Onest carries body text, Space Mono prints the receipts and data, and Allura signs one word per surface. Primitives follow the shadcn/ui pattern on Radix, Motion drives the reveals and rolling numbers, and the hero cart is a small three.js scene with a flat SVG fallback. Brand assets live in [brand/](brand): the rising soundwave canopy over a street cart. The design rules for contributors are in [AGENTS.md](AGENTS.md).
-
 ## License
 
-[MIT](LICENSE) © Thela contributors.
+[MIT](LICENSE) © Thela contributors. Hairline is MIT © Lucas Marques. Unslop is CC BY 4.0 © Damir Sokolovsky. Hallmark is MIT © Together AI.

@@ -107,8 +107,15 @@ export function RollingNumber({
       <span aria-hidden="true" className="inline-flex items-baseline leading-none tabular-nums">
         {chars.map((char, index) => {
           if (!/\d/.test(char)) {
+            const currency = /[₹$€£¥]/.test(char);
             return (
-              <span key={index} className="inline-flex h-[1em] items-center whitespace-pre align-baseline leading-none">
+              <span
+                key={index}
+                className={cn(
+                  "inline-flex h-[1em] items-center whitespace-pre align-baseline leading-none",
+                  currency && "pr-[0.05em] font-sans text-[0.84em] font-semibold",
+                )}
+              >
                 {char === " " ? "\u00a0" : char}
               </span>
             );

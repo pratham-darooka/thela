@@ -3,14 +3,13 @@
 import { useEffect, useRef, type RefObject } from "react";
 import { cn } from "@/lib/utils";
 
-/** Relative bar heights that echo the five-bar canopy in the Thela mark. */
-const IDLE = [0.34, 0.58, 0.86, 0.66, 0.4];
+const IDLE = [0.3, 0.56, 0.86, 0.64, 0.38];
 
 /**
- * The canopy as a live voice meter. It reads a shared ref each frame, so the voice
+ * A quiet five-line voice meter. It reads a shared ref each frame, so the voice
  * activity loop never triggers React renders while listening.
  */
-export function CanopyMeter({
+export function VoiceMeter({
   active,
   levelRef,
   className,
@@ -51,14 +50,14 @@ export function CanopyMeter({
   }, [active, levelRef]);
 
   return (
-    <span aria-hidden="true" className={cn("inline-flex h-5 items-end gap-[3px]", className)}>
+    <span aria-hidden="true" className={cn("inline-flex h-4 items-end gap-[3px] text-current", className)}>
       {IDLE.map((height, index) => (
         <span
           key={index}
           ref={(node) => {
             barsRef.current[index] = node;
           }}
-          className="block h-full w-[5px] origin-bottom rounded-full bg-marigold transition-opacity duration-300"
+          className="block h-full w-[3px] origin-bottom rounded-full bg-current transition-opacity duration-300"
           style={{ transform: `scaleY(${height})`, opacity: 0.55 }}
         />
       ))}

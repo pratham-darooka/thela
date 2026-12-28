@@ -1,19 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 200" width="760" height="200" role="img" aria-label="Thela — voice ordering for restaurant kiosks">
-  <title>Thela</title>
-  <g transform="translate(16 16) scale(0.328125)">
-    <rect width="512" height="512" rx="112" fill="#070707"/>
-    <rect x="1" y="1" width="510" height="510" rx="111" fill="none" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="2"/>
-    <g fill="#FFB43A">
-      <rect x="134" y="198" width="36" height="70" rx="18"/>
-      <rect x="186" y="164" width="36" height="104" rx="18"/>
-      <rect x="238" y="128" width="36" height="140" rx="18"/>
-      <rect x="290" y="98" width="36" height="170" rx="18"/>
-      <rect x="342" y="66" width="36" height="202" rx="18"/>
-    </g>
-    <rect x="104" y="286" width="304" height="28" rx="14" fill="#F6F3EC"/>
-    <circle cx="188" cy="400" r="30" fill="none" stroke="#F6F3EC" stroke-width="16"/>
-    <circle cx="324" cy="400" r="30" fill="none" stroke="#F6F3EC" stroke-width="16"/>
-  </g>
-  <text x="204" y="116" font-family="'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="92" font-weight="700" letter-spacing="-3" fill="#0E0F12">THELA</text>
-  <text x="206" y="156" font-family="'Space Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace" font-size="17" font-weight="700" letter-spacing="2.4" fill="#55575F">VOICE ORDERING FOR RESTAURANT KIOSKS</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 200" width="760" height="200" role="img" aria-label="Thela Coffee">
+  <title>Thela Coffee</title>
+  <text x="28" y="130" font-family="Georgia, 'Times New Roman', serif" font-size="104" font-weight="500" letter-spacing="-3" fill="#1B1410">Thela</text>
+  <text x="342" y="130" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="34" font-weight="500" fill="#7A5326">Coffee</text>
+  <rect x="30" y="158" width="54" height="5" rx="2.5" fill="#C6975A"/>
 </svg>

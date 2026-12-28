@@ -14,14 +14,14 @@ type SheetContentProps = Omit<ComponentPropsWithoutRef<typeof DialogPrimitive.Co
   children: ReactNode;
 };
 
-/** Right-side sheet. Full width on phones, 480px on larger screens. */
+/** Right-side paper sheet. Full width on phones, 460px on larger screens. */
 export function SheetContent({ title, className, children, ...props }: SheetContentProps) {
   return (
     <DialogPrimitive.Portal>
-      <DialogPrimitive.Overlay className="dialog-overlay fixed inset-0 z-50 bg-black/75 backdrop-blur-[3px]" />
+      <DialogPrimitive.Overlay className="dialog-overlay fixed inset-0 z-50 bg-[var(--overlay)]" />
       <DialogPrimitive.Content
         className={cn(
-          "sheet-content fixed top-0 right-0 bottom-0 z-50 flex h-dvh w-full flex-col overflow-hidden border-l border-line bg-[#0c0c0c] text-fg shadow-[-40px_0_120px_rgba(0,0,0,0.55)] outline-none sm:max-w-[480px]",
+          "sheet-content sheet-content-paper fixed top-0 right-0 bottom-0 z-50 flex h-dvh w-full flex-col overflow-hidden border-l border-ink-line bg-paper text-ink shadow-[var(--shadow-sheet)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brass-ink sm:max-w-[460px]",
           className,
         )}
         {...props}
@@ -31,7 +31,7 @@ export function SheetContent({ title, className, children, ...props }: SheetCont
         {children}
         <DialogPrimitive.Close
           aria-label="Close"
-          className="absolute top-5 right-5 flex size-10 items-center justify-center rounded-full border border-line bg-surface/70 text-fg-muted backdrop-blur transition-colors hover:border-line-strong hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+          className="absolute top-5 right-5 z-10 flex size-10 items-center justify-center rounded-full border border-ink-line-strong bg-paper text-ink-muted transition-colors hover:border-ink hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass-ink"
         >
           <X aria-hidden="true" className="size-4" />
         </DialogPrimitive.Close>

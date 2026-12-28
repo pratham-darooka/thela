@@ -11,7 +11,7 @@ This is a plan, not a promise. Priorities change when contributors and restauran
 - Real-time voice through Sarvam Realtime Streaming. Partial transcripts write into the pad as the guest speaks, a throttled dry-run parse updates the slip with a live preview, and the final transcript applies once. A failed stream falls back to the recorded REST clip.
 - Inline clarifications under the order pad instead of a chat transcript.
 - AI menu import for text, PDF, and menu photos. Thela JSON import works without AI.
-- Night Counter demo UI with a landing page, a 3D cart hero, a live paper slip, night and day themes, keyboard flow, and reduced motion.
+- Thela Coffee demo UI: a warm editorial coffee counter with five drinks, inline customisation controls, a pointer-reactive Hairline brewer, a live order pad, a paper slip, keyboard flow, and reduced motion. `coffee-hero.tsx`, `coffee-menu.tsx`, and `order-slip.tsx` hold the presentation.
 - Deterministic evals for both seed menus.
 
 ## Next

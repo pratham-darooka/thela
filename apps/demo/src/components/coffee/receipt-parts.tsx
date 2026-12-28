@@ -48,7 +48,7 @@ export function Barcode({ seed, className }: { seed: string; className?: string 
 
 const TEAR_PATH = "M0 0h120v3l-6 4-7-2-6 3-7-3-6 2-7-4-6 3-7-1-6 4-7-2-6 2-7-4-6 3-7-1-6 4-7-2-6 2-7-3-6 3-7-2-6 1-7-3z";
 
-/** Torn paper edge below a paper surface. */
+/** Torn paper edge below a paper slip. */
 export function TornTail({ className }: { className?: string }) {
   return (
     <svg
@@ -59,21 +59,6 @@ export function TornTail({ className }: { className?: string }) {
       className={cn("block h-2 w-full text-paper", className)}
     >
       <path fill="currentColor" d={TEAR_PATH} />
-    </svg>
-  );
-}
-
-/** Torn paper edge above a paper surface. The teeth point up into the previous section. */
-export function TornTop({ className, fill = "currentColor" }: { className?: string; fill?: string }) {
-  return (
-    <svg
-      aria-hidden="true"
-      focusable="false"
-      viewBox="0 0 120 8"
-      preserveAspectRatio="none"
-      className={cn("block h-3 w-full", className)}
-    >
-      <path fill={fill} d="M0 8h120V4l-6-4-7 3-6-2-7 3-6-4-7 2-6-3-7 4-6-2-7 3-6-4-7 3-6-1-7 3-6-4-7 3-6-2-7 3-6-3-7 2-6-2-7 3z" />
     </svg>
   );
 }
