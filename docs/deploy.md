@@ -14,7 +14,7 @@ The production server listens on port 3000. Set provider keys in the server envi
 
 ## Deploy the demo to Vercel
 
-The public demo runs at [thela-phi.vercel.app](https://thela-phi.vercel.app). The landing page is `/` and the full-screen kiosk is `/kiosk`. Voice input is on through Sarvam (`SARVAM_API_KEY` is stored as a sensitive Production and Preview variable). The intent router, order parser, spoken replies, and AI menu import are off because no other provider keys are set. Sarvam text to speech stays off until `SARVAM_TTS=on` is set. Local rules handle text ordering, and Thela JSON imports stay in memory.
+The public demo runs at [thela-tawny.vercel.app](https://thela-tawny.vercel.app). The landing page is `/` and the full-screen kiosk is `/kiosk`. Voice input is on through Sarvam (`SARVAM_API_KEY` is stored as a sensitive Production and Preview variable). The intent router, order parser, spoken replies, and AI menu import are off because no other provider keys are set. Sarvam text to speech stays off until `SARVAM_TTS=on` is set. Local rules handle text ordering, and Thela JSON imports stay in memory.
 
 1. Import `pratham-darooka/thela` in Vercel.
 2. Set the Root Directory to `apps/demo`.
@@ -27,10 +27,10 @@ The public demo runs at [thela-phi.vercel.app](https://thela-phi.vercel.app). Th
 The Vercel project Root Directory is `apps/demo`, so run the CLI from the repository root. Do not run it inside `apps/demo`, because the CLI would upload that folder as the root and Vercel would look for a nested `apps/demo` again.
 
 ```bash
-vercel deploy --prod --yes --project thela --scope envwomen1
+vercel deploy --prod --yes --project thela --scope hr1z0n
 ```
 
-Then open `https://thela-phi.vercel.app` and check the title, the order flow on `/kiosk`, and `/opengraph-image.png`. A failed deployment on the production target does not move the alias.
+Then open `https://thela-tawny.vercel.app` and check the title, the order flow on `/kiosk`, and `/opengraph-image.png`. A failed deployment on the production target does not move the alias.
 
 Automatic Git deployments are not active for this project. After a push to `main`, run the command above and verify the alias.
 

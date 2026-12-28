@@ -1,5 +1,5 @@
 export const REPO_URL = "https://github.com/pratham-darooka/thela";
-export const LIVE_URL = "https://thela-phi.vercel.app";
+export const LIVE_URL = "https://thela-tawny.vercel.app";
 
 export const SECTION_LINKS = [
   { index: "01", label: "The pad", href: "#kiosk" },

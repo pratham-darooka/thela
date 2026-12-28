@@ -28,7 +28,7 @@
 
 <p align="center">
   <sub><a href="docs/media/walkthrough.mp4">Watch the walkthrough (MP4, 420 KB)</a> · Recorded locally with no API keys</sub><br>
-  <sub><strong>Live demo:</strong> <a href="https://thela-phi.vercel.app">thela-phi.vercel.app</a> · <strong>Kiosk:</strong> <a href="https://thela-phi.vercel.app/kiosk">/kiosk</a></sub>
+  <sub><strong>Live demo:</strong> <a href="https://thela-tawny.vercel.app">thela-tawny.vercel.app</a> · <strong>Kiosk:</strong> <a href="https://thela-tawny.vercel.app/kiosk">/kiosk</a></sub>
 </p>
 
 ## Why Thela

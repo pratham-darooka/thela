@@ -293,7 +293,7 @@ export function OrderSlip({
                 {placed ? orderNumber(placedOrder.externalId).replace("#", "") : "Thela"} · {menuName}
               </p>
               <p className="mt-3 font-mono text-[8.5px] tracking-[0.16em] text-ink-muted uppercase">
-                Open-source voice ordering · thela-phi.vercel.app
+                Open-source voice ordering · thela-tawny.vercel.app
               </p>
             </div>
           </div>

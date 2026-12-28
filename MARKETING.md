@@ -34,7 +34,7 @@ All links, drafts, and scripts below are ready to copy. Nothing in this file has
 | Live demo voice input | On, through Sarvam |
 | Menu import types | Pasted text, PDF, photo, `.txt`, `.md`, Thela `.json` |
 | UI | Night Counter: paper order slip, 3D cart, marigold accent, Radix primitives, Motion |
-| Live demo | https://thela-phi.vercel.app |
+| Live demo | https://thela-tawny.vercel.app |
 | Repository | https://github.com/pratham-darooka/thela |
 | Walkthrough video | docs/media/walkthrough.mp4 and docs/media/walkthrough-vertical.mp4 |
 
@@ -69,7 +69,7 @@ Do these by hand in GitHub settings and on the founder accounts:
 - [ ] Open a GitHub Discussion named "Try the live demo and share feedback" and link it from the README.
 - [ ] Add 3 to 5 "good first issue" labels from the list below.
 - [ ] Fill in the founder name and contact method on the X and LinkedIn profiles. Use the same avatar and banner from `brand/`.
-- [ ] Optional: buy a short domain and point it to the demo. Keep `thela-phi.vercel.app` in posts until it works.
+- [ ] Optional: buy a short domain and point it to the demo. Keep `thela-tawny.vercel.app` in posts until it works.
 
 Good first issues:
 
@@ -150,7 +150,7 @@ Post 1:
 >
 > Type or speak the whole order. The order slip and bill update as you go.
 >
-> Live demo: https://thela-phi.vercel.app
+> Live demo: https://thela-tawny.vercel.app
 
 Post 2:
 
@@ -184,7 +184,7 @@ Post 5:
 
 > MIT licensed. Star it, fork it, break it.
 >
-> Live demo: https://thela-phi.vercel.app
+> Live demo: https://thela-tawny.vercel.app
 > GitHub: https://github.com/pratham-darooka/thela
 >
 > What menu should I import next?
@@ -199,7 +199,7 @@ Post 5:
 >
 > I am looking for 3 to 5 cafes or quick-service outlets in Mumbai to run a free 4-week design partner pilot. We set up the kiosk and your menu. You give honest feedback.
 >
-> Try it here: https://thela-phi.vercel.app
+> Try it here: https://thela-tawny.vercel.app
 > Source: https://github.com/pratham-darooka/thela
 >
 > If you run a restaurant or advise one, tell me what would make a kiosk useful in a rush. [attach vertical clip]
@@ -220,7 +220,7 @@ Body:
 >
 > Menus are data. Paste text, upload a PDF, or drop a menu photo, and the menu drafter turns items, variants, and add-ons into Thela's format. Core validates prices and rules before the menu loads. The Sadak Chaap seed menu is just test data.
 >
-> Live demo: https://thela-phi.vercel.app (voice input is on; the microphone needs HTTPS)
+> Live demo: https://thela-tawny.vercel.app (voice input is on; the microphone needs HTTPS)
 > Source: https://github.com/pratham-darooka/thela
 >
 > Limits to know: sessions and orders live in process memory, there is no POS or payment integration yet, and AI menu import is off on the hosted demo because it has no model key. The CLI supports it. 164 tests pass and the local eval suite passes 26/26 cases with an exact cart match.
@@ -254,7 +254,7 @@ Subject: A 4-week kiosk pilot for [Restaurant Name]
 >
 > I loved the menu at [Outlet Name], especially [specific item from their menu]. I would like to set up a free 4-week pilot for one outlet and learn what works in a real rush. You keep the code, menu, and data. No payment or card needed.
 >
-> Here is a 22-second demo: https://thela-phi.vercel.app
+> Here is a 22-second demo: https://thela-tawny.vercel.app
 > Source: https://github.com/pratham-darooka/thela
 >
 > Would a 15-minute call this week work?
@@ -264,7 +264,7 @@ Subject: A 4-week kiosk pilot for [Restaurant Name]
 
 ### WhatsApp message to a restaurant owner
 
-> Hi [Name], I built an open-source voice ordering kiosk for restaurants. Guests say or type the whole order and the bill updates as they go. It imports your menu from a photo or PDF. I'm looking for 3 cafes in Mumbai for a free 4-week pilot. Can I show you a 22-second demo? https://thela-phi.vercel.app
+> Hi [Name], I built an open-source voice ordering kiosk for restaurants. Guests say or type the whole order and the bill updates as they go. It imports your menu from a photo or PDF. I'm looking for 3 cafes in Mumbai for a free 4-week pilot. Can I show you a 22-second demo? https://thela-tawny.vercel.app
 
 ### Walk-in script
 
@@ -272,7 +272,7 @@ Subject: A 4-week kiosk pilot for [Restaurant Name]
 
 ### Partner message for POS resellers and kiosk vendors
 
-> Hi [Name], I built Thela, an open-source voice ordering layer for restaurant kiosks. It is POS-agnostic and has an open event contract plan for menu and revenue analytics. We are working with a few restaurants on pilots. Would your team be open to a call about a white-label or integration path? Video: https://thela-phi.vercel.app
+> Hi [Name], I built Thela, an open-source voice ordering layer for restaurant kiosks. It is POS-agnostic and has an open event contract plan for menu and revenue analytics. We are working with a few restaurants on pilots. Would your team be open to a call about a white-label or integration path? Video: https://thela-tawny.vercel.app
 
 ## 7. Content engine for weeks 2 to 6
 
