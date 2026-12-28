@@ -69,11 +69,25 @@ export type SessionSnapshot = {
   cart: CartView;
 };
 
+/** A dry-run parse of a spoken phrase. It never changes the stored draft. */
+export type TurnPreview = {
+  sessionId: string;
+  transcript: string;
+  /** True when the phrase would change the draft. Confirm and cancel never preview as applied. */
+  applied: boolean;
+  cart: CartView;
+};
+
 /** Inbound port. Driving adapters (web routes, evals) call these methods. */
 export interface KioskSession {
   start(menuId: string): Promise<SessionSnapshot>;
   submitText(sessionId: string, text: string): Promise<TurnResult>;
   submitAudio(sessionId: string, audio: AudioInput): Promise<TurnResult>;
+  /**
+   * Parse a partial spoken phrase against the current draft without persisting it, placing an
+   * order, or speaking a reply. The final transcript always goes through submitText.
+   */
+  previewText(sessionId: string, text: string): Promise<TurnPreview>;
   /**
    * Read the full order text as one complete order and replace the draft with it.
    * An empty text clears the draft. It skips the intent router because the text is always an order.

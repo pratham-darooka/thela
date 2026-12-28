@@ -6,7 +6,7 @@ import { CartScene } from "@/components/three/cart-scene";
 import { Button } from "@/components/ui/button";
 import { REPO_URL } from "@/lib/site";
 
-const FACTS = ["Local router · ready", "0 API keys needed", "26 local evals", "164 tests", "MIT licensed"];
+const FACTS = ["Local router · ready", "0 API keys needed", "26 local evals", "192 tests", "MIT licensed"];
 
 export function Hero() {
   return (

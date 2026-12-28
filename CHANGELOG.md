@@ -16,7 +16,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Thi
 - Smarter local parser: edit-distance and short-form dish matching, Hinglish and Devanagari quantities, multi-item spoken sentences, preference for drafted items on removal, `remove one` quantity lowering, and partial-order questions.
 - LLM parser upgrades: kitchen notes, contextual clarifications, one malformed-output retry inside the adapter, one feedback retry from core after a rejected patch, and a shortlist prompt for menus above 120 items.
 - `SarvamTextToSpeech` adapter for `POST /text-to-speech` (Bulbul v4 Flash and v3). It uses the Sarvam key already in the demo when `SARVAM_TTS=on` and no ElevenLabs key is set.
-- Evals grow from 17 to 26 cases with clarification assertions for reason, source text, partial flag, and candidate ids. 164 unit and contract tests.
+- Evals grow from 17 to 26 cases with clarification assertions for reason, source text, partial flag, and candidate ids. 192 unit and contract tests.
+- Real-time voice: Sarvam Realtime Streaming (`saaras:v4`) writes partial transcripts into the order pad, throttled dry-run `/api/preview` parses update a `Live preview` slip, and the final transcript applies once through `/api/turn`. A server-side relay handles local Node and Vercel WebSockets. A stream failure, stall, or refusal falls back to the REST clip path without persisting a preview.
 - [VISION.md](VISION.md): open-core business model, KPI catalogue, event schema plan, privacy levels, and build sequence for Thela Cloud.
 - [MARKETING.md](MARKETING.md): positioning, channel plan, 14-day launch calendar, ready-to-post drafts, and outreach scripts.
 - Vertical mobile walkthrough clip at `docs/media/walkthrough-vertical.mp4`.
@@ -32,6 +33,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Thi
 - Refreshed logos, wordmark, favicon, Open Graph image, README screenshots, and the walkthrough GIF, MP4, and vertical MP4.
 - Documented that the hosted demo has voice input on and no model keys.
 - Stop voice listening when a clip receives HTTP 429 and show the wait time under the order pad.
+- Local `npm run dev` and `npm run start` now use `apps/demo/server.ts` to serve Next.js and the `/api/voice/stream` WebSocket relay. Vercel uses `upgradeWebSocket` on the same route.
 
 ### Removed
 

@@ -23,7 +23,13 @@ import {
   X,
 } from "lucide-react";
 import { MotionConfig } from "motion/react";
-import { formatMoney, MAX_ORDER_TEXT_LENGTH, type CartView, type Menu } from "@thela/core";
+import {
+  formatMoney,
+  MAX_ORDER_TEXT_LENGTH,
+  type CartView,
+  type Menu,
+  type TurnPreview,
+} from "@thela/core";
 import { ThelaMark, ThelaWordmark } from "@/components/brand";
 import { CanopyMeter } from "@/components/kiosk/canopy-meter";
 import { OrderSlip, type PlacedOrder } from "@/components/kiosk/order-slip";
@@ -34,6 +40,7 @@ import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { createPcmTap, encodePcm16, TARGET_SAMPLE_RATE, type PcmTap } from "@/lib/pcm";
 import {
   readApiError,
   type MenuImportJson,
@@ -44,6 +51,7 @@ import {
 } from "@/lib/turn-json";
 import type { MenuSummary, ProviderStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { appendLiveTranscript, cleanTranscriptForPad, voiceStreamUrl } from "@/lib/voice-stream";
 
 type Phase = "starting" | "ready" | "listening" | "hearing" | "transcribing" | "confirming" | "error";
 type TurnSource = "voice" | "compose" | "confirm" | "cancel";
@@ -80,6 +88,26 @@ const EMPTY_VAD: VadState = {
   lastTickAt: 0,
 };
 
+type LiveUtterance = {
+  id: number;
+  socket: WebSocket | null;
+  wsOpen: boolean;
+  streamDead: boolean;
+  queue: Uint8Array[];
+  heardText: string;
+  finalText: string | null;
+  ended: boolean;
+  stopRequested: boolean;
+  stopTimer: number | null;
+  previewTimer: number | null;
+  previewAbort: AbortController | null;
+  previewInFlight: boolean;
+  pendingPreviewText: string;
+  lastPreviewText: string;
+  lastPreviewAt: number;
+  previewSeq: number;
+};
+
 /** Coalesce keystrokes inside a word. A completed word (space, comma, or stop) applies at once. */
 const LIVE_COMPOSE_KEY_MS = 200;
 /** Wait this long after typing stops before an inline clarification appears for a compose turn. */
@@ -94,6 +122,14 @@ const VOICE_SILENCE_MS = 1000;
 const VOICE_MAX_UTTERANCE_MS = 28000;
 /** A clip with no confirmed speech is discarded after this time. */
 const VOICE_NOISE_DISCARD_MS = 700;
+/** Minimum gap between dry-run parses of live partial transcripts. */
+const LIVE_PREVIEW_INTERVAL_MS = 320;
+/** Time allowed for Sarvam to finalize after the client sends stop. */
+const LIVE_STOP_TIMEOUT_MS = 2600;
+/** Maximum PCM chunks buffered while the voice socket connects. Matches the relay cap. */
+const LIVE_MAX_QUEUE_CHUNKS = 24;
+/** Keep about half a second of audio before speech starts so the first word is not clipped. */
+const PCM_PREROLL_MAX_BYTES = 16_000;
 
 const STARTER_PHRASES: Record<string, string[]> = {
   "sadak-chaap": ["2 full afghani chaap with sweet lassi", "full afghani chaap", "sweet lassi"],
@@ -155,6 +191,10 @@ export function Kiosk({ initialMenu, initialMenus, providers, embedded = false }
   const [lastComposed, setLastComposed] = useState("");
   const [voiceOn, setVoiceOn] = useState(false);
   const [cart, setCart] = useState<CartView>({ lines: [], itemCount: 0, subtotalMinor: 0, currency: initialMenu.currency });
+  /** Current live transcript shown in the pad, or null when no utterance is live or committing. */
+  const [liveText, setLiveText] = useState<string | null>(null);
+  /** Dry-run cart from partial speech. Null keeps the authoritative cart visible. */
+  const [previewCart, setPreviewCart] = useState<CartView | null>(null);
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [prompt, setPrompt] = useState<Prompt | null>(null);
@@ -178,8 +218,17 @@ export function Kiosk({ initialMenu, initialMenus, providers, embedded = false }
   const pumpComposeRef = useRef<() => Promise<void>>(async () => undefined);
   const queueComposeRef = useRef<(raw: string, explicit?: boolean) => void>(() => undefined);
   const textRef = useRef("");
+  const menuRef = useRef(menu);
   const voiceOnRef = useRef(false);
   const audioPlayingRef = useRef(false);
+  const liveRef = useRef<LiveUtterance | null>(null);
+  const liveSeqRef = useRef(0);
+  const pcmTapRef = useRef<PcmTap | null>(null);
+  const pcmReadyRef = useRef(false);
+  const pcmRingRef = useRef<Uint8Array[]>([]);
+  const pcmFrameRef = useRef<(frame: Float32Array, sampleRate: number) => void>(() => undefined);
+  const previewRunnerRef = useRef<(live: LiveUtterance) => void>(() => undefined);
+  const beginLiveRef = useRef<() => void>(() => undefined);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
@@ -221,8 +270,46 @@ export function Kiosk({ initialMenu, initialMenus, providers, embedded = false }
     setLastComposed(value);
   }, []);
 
-  /** Stop and throw away the current clip, for example when the guest confirms mid-sentence. */
-  const cancelActiveCapture = useCallback(() => {
+  const releaseLiveResources = useCallback((live: LiveUtterance) => {
+    live.ended = true;
+    if (live.stopTimer !== null) {
+      window.clearTimeout(live.stopTimer);
+      live.stopTimer = null;
+    }
+    if (live.previewTimer !== null) {
+      window.clearTimeout(live.previewTimer);
+      live.previewTimer = null;
+    }
+    live.previewAbort?.abort();
+    live.previewAbort = null;
+    live.previewSeq += 1;
+    const socket = live.socket;
+    live.socket = null;
+    live.wsOpen = false;
+    live.queue.length = 0;
+    if (socket) {
+      socket.onopen = null;
+      socket.onmessage = null;
+      socket.onerror = null;
+      socket.onclose = null;
+      try {
+        if (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING) {
+          socket.close(1000, "done");
+        }
+      } catch {
+        // The socket already closed. Nothing to clean up.
+      }
+    }
+  }, []);
+
+  const clearLiveUi = useCallback((live: LiveUtterance) => {
+    if (liveRef.current === live) liveRef.current = null;
+    if (liveSeqRef.current !== live.id) return;
+    setLiveText(null);
+    setPreviewCart(null);
+  }, []);
+
+  const discardRecorder = useCallback(() => {
     const recorder = recorderRef.current;
     recorderRef.current = null;
     chunksRef.current = [];
@@ -237,8 +324,104 @@ export function Kiosk({ initialMenu, initialMenus, providers, embedded = false }
         }
       }
     }
+  }, []);
+
+  /** Stop and throw away the current clip, for example when the guest confirms mid-sentence. */
+  const cancelActiveCapture = useCallback(() => {
+    discardRecorder();
     resetVad();
-  }, [resetVad]);
+    pcmRingRef.current = [];
+    const live = liveRef.current;
+    if (live) {
+      liveRef.current = null;
+      releaseLiveResources(live);
+      clearLiveUi(live);
+    }
+  }, [clearLiveUi, discardRecorder, releaseLiveResources, resetVad]);
+
+  /**
+   * Dry-run the latest partial transcript. Only one preview request runs at a time and requests
+   * are spaced by LIVE_PREVIEW_INTERVAL_MS. Results from older utterances are ignored.
+   */
+  const previewTextForLive = useCallback(
+    async (live: LiveUtterance) => {
+      if (live.ended || live.stopRequested || liveRef.current !== live) return;
+      const text = live.pendingPreviewText.trim();
+      if (text.length === 0 || text === live.lastPreviewText) return;
+      const now = performance.now();
+      const wait = live.lastPreviewAt + LIVE_PREVIEW_INTERVAL_MS - now;
+      if (wait > 0) {
+        if (live.previewTimer === null) {
+          live.previewTimer = window.setTimeout(() => {
+            live.previewTimer = null;
+            previewRunnerRef.current(live);
+          }, wait);
+        }
+        return;
+      }
+      if (!sessionId) return;
+      live.lastPreviewText = text;
+      live.lastPreviewAt = now;
+      live.previewInFlight = true;
+      const seq = ++live.previewSeq;
+      const controller = new AbortController();
+      live.previewAbort = controller;
+      try {
+        const response = await fetch("/api/preview", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ sessionId, text }),
+          signal: controller.signal,
+        });
+        if (response.ok) {
+          const data = (await response.json().catch(() => null)) as Partial<TurnPreview> | null;
+          const valid =
+            data !== null &&
+            typeof data === "object" &&
+            typeof data.applied === "boolean" &&
+            typeof data.cart === "object" &&
+            data.cart !== null;
+          if (
+            valid &&
+            data?.applied === true &&
+            data.cart &&
+            !live.ended &&
+            !live.stopRequested &&
+            liveRef.current === live &&
+            seq === live.previewSeq
+          ) {
+            setPreviewCart(data.cart);
+          }
+        }
+      } catch {
+        // Live preview is best effort. The final transcript is parsed again by /api/turn.
+      } finally {
+        if (live.previewAbort === controller) live.previewAbort = null;
+        live.previewInFlight = false;
+      }
+      if (
+        !live.ended &&
+        !live.stopRequested &&
+        liveRef.current === live &&
+        live.pendingPreviewText.trim() !== live.lastPreviewText
+      ) {
+        previewRunnerRef.current(live);
+      }
+    },
+    [sessionId],
+  );
+
+  useEffect(() => {
+    previewRunnerRef.current = (live) => {
+      void previewTextForLive(live);
+    };
+  }, [previewTextForLive]);
+
+  const scheduleLivePreview = useCallback((live: LiveUtterance, text: string) => {
+    live.pendingPreviewText = text;
+    if (live.previewInFlight || live.previewTimer !== null) return;
+    previewRunnerRef.current(live);
+  }, []);
 
   const resetComposer = useCallback(() => {
     setComposed("");
@@ -316,7 +499,7 @@ export function Kiosk({ initialMenu, initialMenus, providers, embedded = false }
       // A partial clarification applied the clear items, so the spoken phrase belongs in the pad too.
       const appliedPart = turn.status === "applied" || (turn.status === "clarified" && turn.clarification?.partial === true);
       if (!appliedPart) return;
-      const phrase = turn.transcript.trim().replace(/[.!?]+$/g, "").trim();
+      const phrase = cleanTranscriptForPad(turn.transcript);
       if (phrase.length === 0) return;
       const base = textRef.current.trim();
       const next = base.length === 0 ? phrase : `${base}, ${phrase}`;
@@ -551,10 +734,419 @@ export function Kiosk({ initialMenu, initialMenus, providers, embedded = false }
     }
   }, []);
 
+  /**
+   * Fall back to the REST clip path when the streaming socket fails, stalls, or times out.
+   * The parallel MediaRecorder clip holds the complete utterance, so no speech is lost.
+   */
+  const fallbackLiveToClip = useCallback(
+    async (live: LiveUtterance) => {
+      if (live.ended) return;
+      live.ended = true;
+      live.stopRequested = true;
+      if (liveRef.current === live) liveRef.current = null;
+      if (live.stopTimer !== null) {
+        window.clearTimeout(live.stopTimer);
+        live.stopTimer = null;
+      }
+      if (live.previewTimer !== null) {
+        window.clearTimeout(live.previewTimer);
+        live.previewTimer = null;
+      }
+      live.previewAbort?.abort();
+      live.previewAbort = null;
+      live.previewSeq += 1;
+      live.queue = [];
+      const socket = live.socket;
+      live.socket = null;
+      live.wsOpen = false;
+      if (socket) {
+        socket.onopen = null;
+        socket.onmessage = null;
+        socket.onerror = null;
+        socket.onclose = null;
+        try {
+          if (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING) {
+            socket.close(1000, "fallback");
+          }
+        } catch {
+          // The socket already closed. The recorded clip is still available.
+        }
+      }
+      busyRef.current = true;
+      resetVad();
+      setPhase("transcribing");
+      const blob = await stopRecorderAndGetBlob();
+      clearLiveUi(live);
+      if (!blob || blob.size === 0) {
+        busyRef.current = false;
+        settlePhase();
+        return;
+      }
+      const type = blob.type || "audio/webm";
+      const extension = type.includes("mp4") ? "m4a" : type.includes("ogg") ? "ogg" : "webm";
+      await sendAudio(blob, `order.${extension}`);
+    },
+    [clearLiveUi, resetVad, sendAudio, settlePhase, stopRecorderAndGetBlob],
+  );
+
+  /**
+   * Apply the authoritative final transcript through the utterance path. The preview never mutates
+   * the draft; this request is the only voice mutation for the utterance.
+   */
+  const commitLiveFinal = useCallback(
+    async (live: LiveUtterance, rawText: string) => {
+      if (live.ended) return;
+      const transcript = rawText.trim();
+      live.ended = true;
+      live.finalText = transcript;
+      live.stopRequested = true;
+      if (liveRef.current === live) liveRef.current = null;
+      if (live.stopTimer !== null) {
+        window.clearTimeout(live.stopTimer);
+        live.stopTimer = null;
+      }
+      if (live.previewTimer !== null) {
+        window.clearTimeout(live.previewTimer);
+        live.previewTimer = null;
+      }
+      live.previewAbort?.abort();
+      live.previewAbort = null;
+      live.previewSeq += 1;
+      live.queue = [];
+      const socket = live.socket;
+      live.socket = null;
+      live.wsOpen = false;
+      if (socket) {
+        socket.onopen = null;
+        socket.onmessage = null;
+        socket.onerror = null;
+        socket.onclose = null;
+        try {
+          if (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING) {
+            socket.close(1000, "final");
+          }
+        } catch {
+          // The relay already closed after sending the final transcript.
+        }
+      }
+      discardRecorder();
+      resetVad();
+
+      if (!sessionId) {
+        clearLiveUi(live);
+        settlePhase();
+        return;
+      }
+      if (transcript.length > 0 && appendLiveTranscript(textRef.current, cleanTranscriptForPad(transcript)).length > MAX_ORDER_TEXT_LENGTH) {
+        clearLiveUi(live);
+        setError("The order pad is full. Confirm the order or shorten the pad before adding more.");
+        settlePhase();
+        return;
+      }
+      if (transcript.length === 0) {
+        clearLiveUi(live);
+        settlePhase();
+        return;
+      }
+
+      busyRef.current = true;
+      setError(null);
+      setPhase("transcribing");
+      setLiveText(transcript);
+      try {
+        const response = await fetch("/api/turn", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ sessionId, text: transcript }),
+        });
+        const data: unknown = await response.json().catch(() => null);
+        if (!response.ok) {
+          setError(readApiError(data));
+          return;
+        }
+        const turn = data as TurnJson;
+        applyTurn(turn, "voice");
+        handleVoiceTurn(turn);
+      } catch {
+        setError("Network error. Check your connection and try again.");
+      } finally {
+        clearLiveUi(live);
+        busyRef.current = false;
+        settlePhase();
+        queueComposeRef.current(textRef.current, false);
+      }
+    },
+    [applyTurn, clearLiveUi, discardRecorder, handleVoiceTurn, resetVad, sessionId, settlePhase],
+  );
+
+  const handleLiveMessage = useCallback(
+    (live: LiveUtterance, raw: string) => {
+      if (liveRef.current !== live || live.ended) return;
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(raw) as unknown;
+      } catch {
+        return;
+      }
+      if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return;
+      const message = parsed as Record<string, unknown>;
+      if (message.type === "partial") {
+        if (typeof message.text !== "string" || live.stopRequested) return;
+        const text = message.text.trim();
+        live.heardText = text;
+        setLiveText(text);
+        if (text.length > 0) scheduleLivePreview(live, text);
+        return;
+      }
+      if (message.type === "final") {
+        if (typeof message.text !== "string") return;
+        void commitLiveFinal(live, message.text);
+        return;
+      }
+      if (message.type !== "error") return;
+      const code = typeof message.code === "string" ? message.code : "VOICE_STREAM_ERROR";
+      const detail =
+        typeof message.message === "string" && message.message.length > 0
+          ? message.message
+          : "Live transcription stopped. Please try again.";
+      if (code === "VOICE_RATE_LIMITED" || code === "VOICE_NOT_CONFIGURED") {
+        if (liveRef.current === live) liveRef.current = null;
+        releaseLiveResources(live);
+        clearLiveUi(live);
+        discardRecorder();
+        resetVad();
+        stopVoiceRef.current();
+        setError(
+          code === "VOICE_NOT_CONFIGURED"
+            ? "Live voice input is not configured. Please type your order."
+            : detail,
+        );
+        return;
+      }
+      if (message.fatal === true) {
+        live.streamDead = true;
+        if (live.previewTimer !== null) {
+          window.clearTimeout(live.previewTimer);
+          live.previewTimer = null;
+        }
+        live.previewAbort?.abort();
+        live.previewAbort = null;
+        live.previewSeq += 1;
+        live.queue = [];
+        const socket = live.socket;
+        live.socket = null;
+        live.wsOpen = false;
+        if (socket) {
+          socket.onopen = null;
+          socket.onmessage = null;
+          socket.onerror = null;
+          socket.onclose = null;
+          try {
+            socket.close(1000, "dead");
+          } catch {
+            // The socket already closed. The recorded clip is still available.
+          }
+        }
+        if (live.stopRequested) void fallbackLiveToClip(live);
+      }
+    },
+    [clearLiveUi, commitLiveFinal, discardRecorder, fallbackLiveToClip, releaseLiveResources, resetVad, scheduleLivePreview],
+  );
+
+  /** Open one utterance WebSocket when speech is confirmed. Audio is queued until the socket opens. */
+  const beginLiveUtterance = useCallback(() => {
+    if (liveRef.current || busyRef.current || !sessionId || !voiceOnRef.current || !pcmReadyRef.current) return;
+    if (typeof WebSocket === "undefined") return;
+    let url: string;
+    try {
+      url = voiceStreamUrl(window.location, menuRef.current);
+    } catch {
+      return;
+    }
+    let socket: WebSocket;
+    try {
+      socket = new WebSocket(url);
+    } catch {
+      return;
+    }
+    socket.binaryType = "arraybuffer";
+    const preRoll = pcmRingRef.current;
+    pcmRingRef.current = [];
+    const live: LiveUtterance = {
+      id: (liveSeqRef.current += 1),
+      socket,
+      wsOpen: false,
+      streamDead: false,
+      queue: [...preRoll],
+      heardText: "",
+      finalText: null,
+      ended: false,
+      stopRequested: false,
+      stopTimer: null,
+      previewTimer: null,
+      previewAbort: null,
+      previewInFlight: false,
+      pendingPreviewText: "",
+      lastPreviewText: "",
+      lastPreviewAt: 0,
+      previewSeq: 0,
+    };
+    liveRef.current = live;
+    setLiveText("");
+    setPreviewCart(null);
+
+    socket.onopen = () => {
+      if (liveRef.current !== live || live.ended || live.streamDead) {
+        try {
+          socket.close(1000, "done");
+        } catch {
+          // The socket already closed.
+        }
+        return;
+      }
+      live.wsOpen = true;
+      const queued = live.queue;
+      live.queue = [];
+      for (const chunk of queued) {
+        if (socket.readyState !== WebSocket.OPEN) break;
+        try {
+          socket.send(chunk);
+        } catch {
+          live.streamDead = true;
+          live.wsOpen = false;
+          live.queue = [];
+          try {
+            socket.close(1000, "dead");
+          } catch {
+            // The socket already closed. The recorded clip is still available.
+          }
+          return;
+        }
+      }
+    };
+    socket.onmessage = (event: MessageEvent<unknown>) => {
+      if (liveRef.current !== live || live.ended || typeof event.data !== "string") return;
+      handleLiveMessage(live, event.data);
+    };
+    socket.onerror = () => {
+      // onclose runs next and decides whether to finish with the recorded clip.
+    };
+    socket.onclose = () => {
+      if (liveRef.current !== live || live.ended) return;
+      live.socket = null;
+      live.wsOpen = false;
+      live.streamDead = true;
+      live.queue = [];
+      if (live.previewTimer !== null) {
+        window.clearTimeout(live.previewTimer);
+        live.previewTimer = null;
+      }
+      live.previewAbort?.abort();
+      live.previewAbort = null;
+      live.previewSeq += 1;
+      if (live.stopRequested) void fallbackLiveToClip(live);
+    };
+  }, [fallbackLiveToClip, handleLiveMessage, sessionId]);
+
+  useEffect(() => {
+    beginLiveRef.current = beginLiveUtterance;
+  }, [beginLiveUtterance]);
+
+  /** Route each PCM frame: into the live utterance while active, otherwise into the pre-roll ring. */
+  const handlePcmFrame = useCallback((frame: Float32Array, sampleRate: number) => {
+    if (!voiceOnRef.current || busyRef.current || audioPlayingRef.current) return;
+    let bytes: Uint8Array;
+    try {
+      bytes = encodePcm16(frame, sampleRate);
+    } catch {
+      return;
+    }
+    if (bytes.byteLength === 0) return;
+    const live = liveRef.current;
+    if (live) {
+      if (live.ended || live.stopRequested) return;
+      if (live.wsOpen && live.socket && live.socket.readyState === WebSocket.OPEN) {
+        try {
+          live.socket.send(bytes);
+        } catch {
+          live.streamDead = true;
+          live.wsOpen = false;
+          live.queue = [];
+          const socket = live.socket;
+          live.socket = null;
+          socket?.close();
+        }
+      } else if (!live.streamDead) {
+        live.queue.push(bytes);
+        if (live.queue.length > LIVE_MAX_QUEUE_CHUNKS) {
+          live.streamDead = true;
+          live.queue = [];
+          live.wsOpen = false;
+          const socket = live.socket;
+          live.socket = null;
+          if (socket) {
+            socket.onopen = null;
+            socket.onmessage = null;
+            socket.onerror = null;
+            socket.onclose = null;
+            try {
+              socket.close(1000, "slow");
+            } catch {
+              // The socket already closed. The recorded clip is still available.
+            }
+          }
+        }
+      }
+      return;
+    }
+    const ring = pcmRingRef.current;
+    ring.push(bytes);
+    let total = 0;
+    for (const part of ring) total += part.byteLength;
+    while (ring.length > 1 && total > PCM_PREROLL_MAX_BYTES) {
+      const removed = ring.shift();
+      total -= removed?.byteLength ?? 0;
+    }
+  }, []);
+
+  useEffect(() => {
+    pcmFrameRef.current = handlePcmFrame;
+  }, [handlePcmFrame]);
+
   const finishUtterance = useCallback(async () => {
+    const live = liveRef.current;
+    resetVad();
+    if (live && !live.ended) {
+      if (live.stopRequested) return;
+      live.stopRequested = true;
+      if (live.previewTimer !== null) {
+        window.clearTimeout(live.previewTimer);
+        live.previewTimer = null;
+      }
+      live.previewAbort?.abort();
+      live.previewAbort = null;
+      live.previewSeq += 1;
+      const socket = live.socket;
+      if (live.streamDead || !socket || !live.wsOpen || socket.readyState !== WebSocket.OPEN) {
+        void fallbackLiveToClip(live);
+        return;
+      }
+      setPhase("transcribing");
+      try {
+        socket.send(JSON.stringify({ type: "stop" }));
+      } catch {
+        void fallbackLiveToClip(live);
+        return;
+      }
+      live.stopTimer = window.setTimeout(() => {
+        live.stopTimer = null;
+        if (liveRef.current === live && !live.ended) void fallbackLiveToClip(live);
+      }, LIVE_STOP_TIMEOUT_MS);
+      return;
+    }
+
     busyRef.current = true;
     const blob = await stopRecorderAndGetBlob();
-    resetVad();
     if (!blob || blob.size === 0) {
       busyRef.current = false;
       settlePhase();
@@ -563,11 +1155,11 @@ export function Kiosk({ initialMenu, initialMenus, providers, embedded = false }
     const type = blob.type || "audio/webm";
     const extension = type.includes("mp4") ? "m4a" : type.includes("ogg") ? "ogg" : "webm";
     await sendAudio(blob, `order.${extension}`);
-  }, [resetVad, sendAudio, settlePhase, stopRecorderAndGetBlob]);
+  }, [fallbackLiveToClip, resetVad, sendAudio, settlePhase, stopRecorderAndGetBlob]);
 
   /**
    * Hands-free voice activity loop. It watches the microphone level, starts a clip at the first loud
-   * frame, and sends the clip after VOICE_SILENCE_MS of quiet.
+   * frame, opens the live speech stream, and finishes the utterance after VOICE_SILENCE_MS of quiet.
    */
   const vadTick = useCallback(() => {
     if (!voiceOnRef.current) {
@@ -586,10 +1178,14 @@ export function Kiosk({ initialMenu, initialMenus, providers, embedded = false }
 
     if (busyRef.current || audioPlayingRef.current) {
       levelRef.current = 0;
-      if (recorderRef.current) cancelActiveCapture();
+      if (recorderRef.current || liveRef.current) cancelActiveCapture();
       vad.aboveSince = null;
       vad.loudMs = 0;
       vad.speechDetected = false;
+      return;
+    }
+    if (liveRef.current?.stopRequested) {
+      levelRef.current = 0;
       return;
     }
 
@@ -622,6 +1218,7 @@ export function Kiosk({ initialMenu, initialMenus, providers, embedded = false }
           vad.speechStartedAt = vad.aboveSince ?? now;
           vad.lastVoiceAt = now;
           setPhase("hearing");
+          beginLiveRef.current();
         }
       } else {
         vad.noiseFloor = Math.min(0.03, Math.max(0.004, vad.noiseFloor * 0.97 + rms * 0.03));
@@ -639,6 +1236,7 @@ export function Kiosk({ initialMenu, initialMenus, providers, embedded = false }
         vad.speechStartedAt = vad.aboveSince ?? now;
         vad.lastVoiceAt = now;
         setPhase("hearing");
+        beginLiveRef.current();
         return;
       }
       if (now - (vad.aboveSince ?? now) >= VOICE_NOISE_DISCARD_MS) {
@@ -670,19 +1268,53 @@ export function Kiosk({ initialMenu, initialMenus, providers, embedded = false }
       setError("Voice recording is not supported in this browser. Please type your order.");
       return;
     }
+
+    // The draft must match the pad before voice touches it. Apply any pending edit and wait.
+    if (textRef.current.trim() !== lastComposedRef.current) {
+      queueComposeRef.current(textRef.current, true);
+    }
+    const syncDeadline = performance.now() + 3000;
+    while (
+      (composeBusyRef.current || pendingComposeRef.current !== null || busyRef.current) &&
+      performance.now() < syncDeadline
+    ) {
+      await new Promise((resolve) => window.setTimeout(resolve, 25));
+    }
+    if (voiceOnRef.current) return;
+    if (composeBusyRef.current || pendingComposeRef.current !== null || busyRef.current) {
+      setError("Finish the current update before you start voice.");
+      return;
+    }
+    if (textRef.current.trim() !== lastComposedRef.current) {
+      setError("Apply or fix the order pad text before you start voice.");
+      return;
+    }
+
     setError(null);
+    let acquired: MediaStream | null = null;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const context = new AudioCtx();
+      acquired = await navigator.mediaDevices.getUserMedia({ audio: true });
+      let context: AudioContext;
+      try {
+        context = new AudioCtx({ sampleRate: TARGET_SAMPLE_RATE, latencyHint: "interactive" });
+      } catch {
+        context = new AudioCtx();
+      }
       if (context.state === "suspended") await context.resume().catch(() => undefined);
-      const source = context.createMediaStreamSource(stream);
+      const source = context.createMediaStreamSource(acquired);
       const analyser = context.createAnalyser();
       analyser.fftSize = 2048;
       analyser.smoothingTimeConstant = 0;
       source.connect(analyser);
-      streamRef.current = stream;
+      const tap = await createPcmTap(context, source, (frame) => {
+        pcmFrameRef.current(frame, context.sampleRate);
+      }).catch(() => null);
+      streamRef.current = acquired;
       audioContextRef.current = context;
       analyserRef.current = analyser;
+      pcmTapRef.current = tap;
+      pcmReadyRef.current = tap !== null;
+      pcmRingRef.current = [];
       sampleBufferRef.current = new Float32Array(analyser.fftSize);
       vadRef.current = { ...EMPTY_VAD };
       voiceOnRef.current = true;
@@ -690,8 +1322,12 @@ export function Kiosk({ initialMenu, initialMenus, providers, embedded = false }
       setPhase("listening");
       rafRef.current = window.requestAnimationFrame(() => vadTickRef.current());
     } catch {
-      stopStream(streamRef.current);
+      stopStream(acquired ?? streamRef.current);
       streamRef.current = null;
+      pcmTapRef.current?.stop();
+      pcmTapRef.current = null;
+      pcmReadyRef.current = false;
+      pcmRingRef.current = [];
       void audioContextRef.current?.close().catch(() => undefined);
       audioContextRef.current = null;
       analyserRef.current = null;
@@ -710,13 +1346,17 @@ export function Kiosk({ initialMenu, initialMenus, providers, embedded = false }
       rafRef.current = null;
     }
     cancelActiveCapture();
+    pcmTapRef.current?.stop();
+    pcmTapRef.current = null;
+    pcmReadyRef.current = false;
+    pcmRingRef.current = [];
     stopStream(streamRef.current);
     streamRef.current = null;
     const context = audioContextRef.current;
     audioContextRef.current = null;
     analyserRef.current = null;
     if (context) void context.close().catch(() => undefined);
-    setPhase((current) => (current === "listening" || current === "hearing" ? "ready" : current));
+    setPhase((current) => (current === "starting" || current === "confirming" || current === "error" ? current : "ready"));
   }, [cancelActiveCapture]);
 
   useEffect(() => {
@@ -819,6 +1459,10 @@ export function Kiosk({ initialMenu, initialMenus, providers, embedded = false }
   }, [text]);
 
   useEffect(() => {
+    menuRef.current = menu;
+  }, [menu]);
+
+  useEffect(() => {
     vadTickRef.current = vadTick;
   }, [vadTick]);
 
@@ -843,6 +1487,33 @@ export function Kiosk({ initialMenu, initialMenus, providers, embedded = false }
       if (clarifyTimerRef.current !== null) window.clearTimeout(clarifyTimerRef.current);
       if (rafRef.current !== null) window.cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
+      const live = liveRef.current;
+      liveRef.current = null;
+      if (live) {
+        live.ended = true;
+        if (live.stopTimer !== null) window.clearTimeout(live.stopTimer);
+        if (live.previewTimer !== null) window.clearTimeout(live.previewTimer);
+        live.previewAbort?.abort();
+        const socket = live.socket;
+        live.socket = null;
+        if (socket) {
+          socket.onopen = null;
+          socket.onmessage = null;
+          socket.onerror = null;
+          socket.onclose = null;
+          try {
+            if (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING) {
+              socket.close(1000, "unmount");
+            }
+          } catch {
+            // The socket already closed.
+          }
+        }
+      }
+      pcmTapRef.current?.stop();
+      pcmTapRef.current = null;
+      pcmReadyRef.current = false;
+      pcmRingRef.current = [];
       const recorder = recorderRef.current;
       recorderRef.current = null;
       if (recorder) {
@@ -890,6 +1561,9 @@ export function Kiosk({ initialMenu, initialMenus, providers, embedded = false }
     [clearLiveTimer, sessionId],
   );
 
+  const liveActive = liveText !== null;
+  const displayText = liveActive ? appendLiveTranscript(text, liveText) : text;
+
   // Grow the order pad with its text, up to a comfortable height, then scroll inside it.
   useEffect(() => {
     const node = textareaRef.current;
@@ -897,7 +1571,8 @@ export function Kiosk({ initialMenu, initialMenus, providers, embedded = false }
     node.style.height = "auto";
     const next = Math.min(Math.max(node.scrollHeight, 118), 220);
     node.style.height = `${next}px`;
-  }, [text]);
+    if (liveActive) node.scrollTop = node.scrollHeight;
+  }, [displayText, liveActive]);
 
   function handleTextChange(value: string): void {
     const previous = textRef.current;
@@ -935,6 +1610,7 @@ export function Kiosk({ initialMenu, initialMenus, providers, embedded = false }
   /** Append a phrase to the end of the same order pad and apply it at once. */
   function appendPhrase(phrase: string): void {
     if (locked) return;
+    cancelActiveCapture();
     const clean = phrase.trim();
     if (clean === "") return;
     const base = textRef.current.trim();
@@ -955,6 +1631,7 @@ export function Kiosk({ initialMenu, initialMenus, providers, embedded = false }
    */
   function handleCandidate(candidate: { label: string; phrase: string }): void {
     if (locked) return;
+    cancelActiveCapture();
     const phrase = candidate.phrase.trim();
     if (phrase === "") return;
     const current = textRef.current;
@@ -1031,15 +1708,19 @@ export function Kiosk({ initialMenu, initialMenus, providers, embedded = false }
 
   const updating = applying || phase === "transcribing" || phase === "confirming";
   const listeningActive = phase === "listening" || phase === "hearing";
-  const dirty = text.trim() !== lastComposed;
-  const canConfirm = !locked && !applying && !composeUnresolved && !prompt && cart.lines.length > 0 && !dirty;
-  const canClear = !locked && !applying && cart.lines.length > 0;
+  const dirty = displayText.trim() !== lastComposed;
+  const shownCart = liveActive && previewCart !== null ? previewCart : cart;
+  const livePreviewShown = liveActive && previewCart !== null;
+  const canConfirm =
+    !locked && !applying && !composeUnresolved && !prompt && !liveActive && cart.lines.length > 0 && !dirty;
+  const canClear = !locked && !applying && !liveActive && cart.lines.length > 0;
 
   let statusText: string;
   if (phase === "starting") statusText = "Starting the kiosk…";
   else if (phase === "error") statusText = "The kiosk is offline.";
-  else if (updating) statusText = "Updating order…";
-  else if (phase === "hearing") statusText = "Hearing you — pause when you finish.";
+  else if (phase === "confirming" || (applying && !liveActive)) statusText = "Updating order…";
+  else if (phase === "transcribing") statusText = liveActive ? "Finishing order…" : "Updating order…";
+  else if (phase === "hearing") statusText = "Hearing you — order updates live.";
   else if (phase === "listening") statusText = "Listening — speak, then pause.";
   else if (prompt) statusText = "Not applied. Edit the pad or pick from the menu.";
   else if (notice) statusText = notice;
@@ -1055,7 +1736,10 @@ export function Kiosk({ initialMenu, initialMenus, providers, embedded = false }
   const selectorOptions = menus.map((item) => ({ value: item.id, label: item.name }));
 
   const providerItems: Array<{ label: string; on: boolean }> = [
-    { label: providers.speechInput ? "Voice on" : "Voice off", on: providers.speechInput },
+    {
+      label: providers.streamingSpeechInput ? "Live voice" : providers.speechInput ? "Voice on" : "Voice off",
+      on: providers.speechInput,
+    },
     { label: providers.speechOutput ? "Spoken replies" : "Text replies", on: providers.speechOutput },
     { label: providers.decision === "jev" ? "Jev router" : "Local router", on: providers.decision === "jev" },
     { label: providers.parser === "llm" ? "LLM parser" : "Local parser", on: providers.parser === "llm" },
@@ -1068,7 +1752,8 @@ export function Kiosk({ initialMenu, initialMenus, providers, embedded = false }
       : "Start voice ordering";
 
   const slipProps = {
-    cart,
+    cart: shownCart,
+    previewing: livePreviewShown,
     placedOrder,
     menuName: menu.name,
     canConfirm,
@@ -1141,10 +1826,10 @@ export function Kiosk({ initialMenu, initialMenus, providers, embedded = false }
   const mobileTotal = placedOrder
     ? { total: formatMoney(placedOrder.totalMinor, placedOrder.currency), label: "Order placed" }
     : {
-        total: formatMoney(cart.subtotalMinor, cart.currency),
-        label: `${cart.itemCount} ${cart.itemCount === 1 ? "item" : "items"}`,
+        total: formatMoney(shownCart.subtotalMinor, shownCart.currency),
+        label: `${shownCart.itemCount} ${shownCart.itemCount === 1 ? "item" : "items"}`,
       };
-  const showMobileBar = placedOrder !== null || cart.lines.length > 0;
+  const showMobileBar = placedOrder !== null || shownCart.lines.length > 0;
   // The embedded kiosk sits inside the landing page, so it must not add a second main landmark
   // or a nested complementary landmark. The full-page kiosk keeps the semantic elements.
   const MainElement = embedded ? "div" : "main";
@@ -1224,17 +1909,21 @@ export function Kiosk({ initialMenu, initialMenus, providers, embedded = false }
                   <textarea
                     ref={textareaRef}
                     id="order-text"
-                    value={text}
+                    value={displayText}
                     onChange={(event) => handleTextChange(event.target.value)}
                     onKeyDown={handlePadKeyDown}
                     placeholder={placeholder}
                     rows={1}
+                    readOnly={liveActive}
                     disabled={phase === "starting" || phase === "error" || phase === "confirming"}
                     spellCheck={true}
                     autoCapitalize="sentences"
                     maxLength={MAX_ORDER_TEXT_LENGTH}
                     aria-describedby="order-pad-status"
-                    className="block min-h-[118px] w-full resize-none rounded-[22px] border border-line-strong bg-surface px-5 pt-5 pr-20 pb-14 text-[17px] leading-[1.45] font-medium text-fg shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] transition-[border-color,box-shadow] duration-200 outline-none placeholder:text-fg-subtle hover:border-fg/35 focus:border-marigold/80 focus:shadow-[0_0_0_4px_rgba(255,180,58,0.14)] disabled:opacity-60 sm:px-6 sm:pt-6 sm:text-[18px]"
+                    className={cn(
+                      "block min-h-[118px] w-full resize-none rounded-[22px] border border-line-strong bg-surface px-5 pt-5 pr-20 pb-14 text-[17px] leading-[1.45] font-medium text-fg shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] transition-[border-color,box-shadow] duration-200 outline-none placeholder:text-fg-subtle hover:border-fg/35 focus:border-marigold/80 focus:shadow-[0_0_0_4px_rgba(255,180,58,0.14)] disabled:opacity-60 sm:px-6 sm:pt-6 sm:text-[18px]",
+                      liveActive && "border-marigold/60",
+                    )}
                   />
                   <div className="absolute right-4 bottom-4">
                     <Tooltip>

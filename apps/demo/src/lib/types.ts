@@ -2,6 +2,8 @@ import type { MenuSource } from "@thela/core";
 
 export type ProviderStatus = {
   speechInput: boolean;
+  /** Sarvam Realtime Streaming is available for live partial transcripts. */
+  streamingSpeechInput: boolean;
   speechOutput: boolean;
   decision: "jev" | "local";
   parser: "llm" | "local";

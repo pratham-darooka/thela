@@ -8,6 +8,7 @@ This is a plan, not a promise. Priorities change when contributors and restauran
 - Local rule-based router and parser that work offline.
 - Live adapters for Sarvam speech to text, TypeSafe Jev intent routing, OpenAI-compatible parsing, and ElevenLabs speech output.
 - A single live order pad. The order preview updates as the guest types or speaks. Destructive edits and correction phrases work in the same pad.
+- Real-time voice through Sarvam Realtime Streaming. Partial transcripts write into the pad as the guest speaks, a throttled dry-run parse updates the slip with a live preview, and the final transcript applies once. A failed stream falls back to the recorded REST clip.
 - Inline clarifications under the order pad instead of a chat transcript.
 - AI menu import for text, PDF, and menu photos. Thela JSON import works without AI.
 - Night Counter demo UI with a landing page, a 3D cart hero, a live paper slip, night and day themes, keyboard flow, and reduced motion.
@@ -20,7 +21,6 @@ This is a plan, not a promise. Priorities change when contributors and restauran
 - Shared session and order stores for multi-instance deployments.
 - Menu import from a web link with a safe fetch review step, DOCX support, and OCR for scanned PDFs.
 - More imported-menu evals and a stress menu with 500+ items and nested add-ons.
-- Streaming speech-to-text with partial transcripts in the order pad.
 - More languages in menus and ordering, starting with Hindi and other Indian languages.
 - Deployment guide for Vercel and a small kiosk host.
 

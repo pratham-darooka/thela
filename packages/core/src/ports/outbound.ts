@@ -14,6 +14,44 @@ export interface SpeechToText {
   transcribe(audio: AudioInput): Promise<TranscriptResult>;
 }
 
+export type RealtimeTranscriptEvent =
+  | { type: "partial"; utteranceIndex: number; text: string; languageCode: string | null }
+  | { type: "final"; utteranceIndex: number; text: string; languageCode: string | null }
+  | { type: "speech_start"; utteranceIndex: number }
+  | { type: "speech_end"; utteranceIndex: number }
+  | {
+      type: "error";
+      code: string;
+      /** User-safe summary. Provider details stay in `detail` for the server log. */
+      message: string;
+      fatal: boolean;
+      detail?: string;
+    }
+  | { type: "closed"; code: number | null; reason: string | null };
+
+export type RealtimeTranscriptionRequest = {
+  /** BCP-47 code or "auto". The adapter falls back to its configured default when omitted. */
+  languageCode?: string;
+  keyterms?: string[];
+  prompt?: string;
+};
+
+/** One live utterance. Audio is raw 16 kHz mono linear16 PCM. */
+export interface RealtimeTranscriptionSession {
+  sendAudio(chunk: Uint8Array): void;
+  /** Ask the provider to finalize buffered audio. Keep reading until the final or session end. */
+  end(): void;
+  close(): void;
+}
+
+/** Outbound port. Opens a streaming speech-to-text session with partial transcripts. */
+export interface StreamingSpeechToText {
+  open(
+    request: RealtimeTranscriptionRequest,
+    onEvent: (event: RealtimeTranscriptEvent) => void,
+  ): Promise<RealtimeTranscriptionSession>;
+}
+
 export type DecisionQuestion = {
   instructions: string;
   /** Option id mapped to a short description. */

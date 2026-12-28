@@ -41,14 +41,14 @@ flowchart LR
 | Package | Role |
 | --- | --- |
 | `packages/core` | Domain types, `parseMenu`, `applyPatch`, `buildCartView`, ports, `KioskSessionService`, `MenuImportService`, `buildMenuFromDraft` |
-| `packages/adapters` | Sarvam speech to text and text to speech, Jev, ElevenLabs, LLM parser, LLM menu drafter, file menu catalog, in-memory store and sink, local rule-based router and parser, menu file reader, import CLI |
+| `packages/adapters` | Sarvam REST and realtime speech to text, voice stream relay, text to speech, Jev, ElevenLabs, LLM parser, LLM menu drafter, file menu catalog, in-memory store and sink, local rule-based router and parser, menu file reader, import CLI |
 | `packages/evals` | Utterance files, runner, report formatter, CLI |
 | `apps/demo` | Next.js 16 landing page and kiosk, API routes, runtime wiring, Night Counter UI |
 
 ## One voice or typed utterance
 
 1. A route calls `KioskSession.submitText` or `submitAudio`.
-2. For audio, the `SpeechToText` adapter returns a transcript. The turn then follows the text path.
+2. For REST audio, the `SpeechToText` adapter returns a transcript. The turn then follows the text path. The live streaming path is described under [Real-time voice](#real-time-voice).
 3. The `DecisionModel` picks one intent: `ADD_ITEM`, `MODIFY_ITEM`, `REMOVE_ITEM`, `CONFIRM_ORDER`, `CANCEL_ORDER`, or `OTHER`.
 4. `CONFIRM_ORDER` places the order through `OrderSink`. `CANCEL_ORDER` clears the draft. `OTHER` gets a short reply. The other three intents continue to the parser.
 5. The `LanguageModel` returns a `ProposedPatch`: an `OrderPatch` with item ids, option ids, quantities, and optional kitchen notes, plus an optional `clarification`. It never returns prices.
@@ -97,9 +97,44 @@ sequenceDiagram
 - A compose clarification waits for a 650 ms quiet beat while typing. Enter, quick-add chips, menu picks, and voice actions show it at once.
 - Confirm is disabled while the pad has pending text, is applying, or has an unresolved clarification. The placed order always matches the pad.
 
-## Voice writes into the pad
+## Real-time voice
 
-Voice turns use the utterance path. When a voice turn applies, the demo strips trailing punctuation and appends the transcript to the pad. The pad text is marked as applied, so live compose does not send it again. A partial clarification also writes the phrase into the pad, because its clear items are already in the draft. A spoken confirm or cancel empties the pad. A clarified voice phrase with no applied items leaves the pad unchanged and shows the heard phrase inline with `Put in the order pad`. Tapping a clarification candidate replaces `sourceText` in the pad when it appears there, or appends the candidate phrase.
+The microphone streams one utterance at a time. Client voice activity detection (VAD) decides when speech starts and ends, so an idle room microphone is never sent to Sarvam.
+
+```mermaid
+sequenceDiagram
+  participant Guest
+  participant Pad as Kiosk pad
+  participant Stream as /api/voice/stream
+  participant Sarvam as Sarvam Realtime WS
+  participant Preview as /api/preview
+  participant Turn as /api/turn
+  Guest->>Pad: speaks
+  Pad->>Stream: 16 kHz mono linear16 PCM frames
+  Stream->>Sarvam: audio_input frames
+  Sarvam-->>Stream: transcript.partial
+  Stream-->>Pad: partial text
+  Pad->>Pad: live transcript in the pad
+  Pad->>Preview: dry-run partial (320 ms spacing, latest wins)
+  Preview-->>Pad: applied + preview cart
+  Sarvam-->>Stream: transcript.final
+  Stream-->>Pad: final text and close
+  Pad->>Turn: submitText(final)
+  Turn-->>Pad: authoritative cart, clarification, or order
+```
+
+- On confirmed speech, the kiosk opens one WebSocket per utterance and queues about 500 ms of pre-roll PCM so the first word is not clipped. An `AudioWorklet` converts the microphone to 16 kHz mono linear16 PCM, with a `ScriptProcessorNode` fallback and linear resampling when the audio context runs at another rate. A parallel `MediaRecorder` clip stays ready for fallback.
+- The relay opens one Sarvam Realtime Streaming session with `model=saaras:v4`, `stream_type=fast`, `mode=transcribe`, `endpointing=vad`, `encoding=linear16`, `sample_rate=16000`, `silence_duration_ms=800`, and menu item names as `keyterms`. The API key stays on the server.
+- `transcript.partial` events update the live transcript inside the order pad. The pad is read-only while an utterance is live or committing. Confirm and Start over stay disabled.
+- The client calls `/api/preview` at most once every 320 ms with one request in flight. `KioskSessionService.previewText` runs the same router and parser against the current draft without saving, placing, or speaking. A result with `applied: true` shows its cart on the slip with the `Live preview` label. Stale responses are ignored, and an unclear partial keeps the last good preview.
+- On client silence, a 28-second cap, or a provider `transcript.final`, the client sends stop and waits up to 2.6 seconds for the final transcript. The relay asks Sarvam to end the session, forwards the final, and closes the socket. The relay also caps one utterance at 30 seconds, 16,000 bytes per audio frame, 8 seconds to open, 20 seconds idle, and 2.5 seconds to drain.
+- The final transcript goes to `POST /api/turn` as JSON. That call is the only voice mutation: it runs the intent router, `applyPatch`, saves the draft, and can confirm or clear the order. The client clears the live preview only after that result.
+- A stream failure, stall, provider error, or close without a final transcript discards the live preview and sends the recorded clip to the REST path (`POST /api/turn` multipart). A rate-limit or not-configured refusal stops the microphone and shows the message instead of retrying. Only this fallback path can spend a second voice quota credit.
+- Local `npm run dev` and `npm run start` use `apps/demo/server.ts`. It upgrades `/api/voice/stream` and passes all other upgrades (HMR) to Next.js. On Vercel, `apps/demo/src/app/api/voice/stream/route.ts` uses `upgradeWebSocket` from `@vercel/functions`; `next build` is unchanged. Both call `attachVoiceStream` in `packages/adapters`.
+
+### Final voice turns in the pad
+
+When the final voice turn applies, the demo strips trailing punctuation and appends the transcript to the pad. The pad text is marked as applied, so live compose does not send it again. A partial clarification also writes the phrase into the pad, because its clear items are already in the draft. A spoken confirm or cancel empties the pad. A clarified voice phrase with no applied items leaves the pad unchanged and shows the heard phrase inline with `Put in the order pad`. Tapping a clarification candidate replaces `sourceText` in the pad when it appears there, or appends the candidate phrase.
 
 ## Menu import
 
@@ -142,7 +177,9 @@ Core enforces these rules:
 | Route | Purpose |
 | --- | --- |
 | `POST /api/session` | Start a session. Optional JSON body `{ "menuId": string }`. Returns the session and full menu. |
-| `POST /api/turn` | One voice or typed utterance. JSON text or multipart audio. Multipart audio checks the voice quota and returns 429 with `Retry-After` when spent. |
+| `POST /api/turn` | One voice or typed utterance. JSON text or multipart audio. Both live voice finals and clip fallbacks end here. Multipart audio checks the voice quota and returns 429 with `Retry-After` when spent. |
+| `POST /api/preview` | Dry-run a partial voice transcript against the current draft. Never persists, places, or speaks. |
+| `GET /api/voice/stream` | WebSocket upgrade for live speech to text. The relay checks the voice quota, streams PCM to Sarvam, and returns partial and final transcripts. |
 | `POST /api/compose` | Replace the draft from the full order pad text. |
 | `POST /api/confirm` | Place the order through the `OrderSink`. |
 | `POST /api/cancel` | Clear the draft. |
@@ -157,7 +194,7 @@ Errors return `{ "error": { "code", "message" } }` with a user-safe message. Pro
 - Tokens live in `apps/demo/src/app/globals.css` and map to Tailwind v4 utilities: canvas `#070707`, surface `#111111`, marigold `#FFB43A`, paper `#F2F0EA`, ink `#111111`, and `--accent-ink` `#8A5316` for accent text on paper. Never use marigold as text on paper.
 - Fonts load through `next/font`: Geist for display headlines, Onest for body, Space Mono for labels and receipts, and Allura for one script word per surface.
 - Primitives come from `apps/demo/src/components/ui` (the shadcn/ui pattern on Radix). Motion drives reveals, the odometer numbers, the slip lines, and the confirmation stamp. Icons come from `lucide-react`.
-- `apps/demo/src/components/kiosk/order-slip.tsx` is the live paper slip in three states: empty, building, and confirmed. It uses real buttons, a barcode, a torn edge, and odometer totals from `RollingNumber`.
+- `apps/demo/src/components/kiosk/order-slip.tsx` is the live paper slip in three states: empty, building, and confirmed. It uses real buttons, a barcode, a torn edge, and odometer totals from `RollingNumber`. During live voice it can show a dry-run cart with the `Live preview` label, while Confirm remains disabled.
 - `apps/demo/src/components/landing/` holds the marketing page at `/`: hero with the 3D cart, ticker band, embedded kiosk (`/kiosk` is the full-screen kiosk), sticky printer scene, menu import steps, proof stats, paper call-to-action, and footer.
 - The 3D cart in `apps/demo/src/components/three/` uses `three` and `@react-three/fiber`. It loads after hydration, pauses offscreen, and falls back to a flat SVG cart for reduced motion, data saver, and missing WebGL.
 - The landing slip is built from the active menu by `buildShowcaseReceipt` through `applyPatch` and `buildCartView`, so it never carries hard-coded prices.

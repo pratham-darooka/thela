@@ -28,7 +28,7 @@ All links, drafts, and scripts below are ready to copy. Nothing in this file has
 | Fact | Value |
 | --- | --- |
 | License | MIT |
-| Unit and contract tests | 164 passing |
+| Unit and contract tests | 192 passing |
 | Local evals | 26/26 cases, 100% exact cart match |
 | Runs without keys | Yes, local rule-based router and parser |
 | Live demo voice input | On, through Sarvam |
@@ -175,9 +175,10 @@ Post 4:
 > Under the hood:
 >
 > • Pure TypeScript core, zero runtime dependencies
-> • Sarvam speech to text, Jev intent routing, OpenAI-compatible parsing, ElevenLabs speech
+> • Real-time Sarvam speech to text writes partial transcripts into the pad and updates a live preview slip while the guest speaks
+> • Sarvam, Jev intent routing, OpenAI-compatible parsing, and ElevenLabs speech sit behind ports
 > • Local rule-based router and parser when you have no keys
-> • 164 tests and 26/26 local evals with exact cart match
+> • 192 tests and 26/26 local evals with exact cart match
 > • UI with a paper order slip, a 3D cart, and one marigold accent
 
 Post 5:
@@ -223,7 +224,7 @@ Body:
 > Live demo: https://thela-tawny.vercel.app (voice input is on; the microphone needs HTTPS)
 > Source: https://github.com/pratham-darooka/thela
 >
-> Limits to know: sessions and orders live in process memory, there is no POS or payment integration yet, and AI menu import is off on the hosted demo because it has no model key. The CLI supports it. 164 tests pass and the local eval suite passes 26/26 cases with an exact cart match.
+> Limits to know: sessions and orders live in process memory, there is no POS or payment integration yet, and AI menu import is off on the hosted demo because it has no model key. The CLI supports it. 192 tests pass and the local eval suite passes 26/26 cases with an exact cart match.
 >
 > I would appreciate feedback on the ordering flow, the menu import format, and what a real POS adapter should do first.
 

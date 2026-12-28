@@ -3,7 +3,7 @@ import { StatCounter } from "@/components/motion/stat-counter";
 import { PROVIDERS } from "@/lib/site";
 
 const STATS = [
-  { value: "164", label: "Unit and contract tests" },
+  { value: "192", label: "Unit and contract tests" },
   { value: "26/26", label: "Exact cart match · local evals" },
   { value: "0", label: "API keys needed to run" },
   { value: "MIT", label: "License, no CLA" },

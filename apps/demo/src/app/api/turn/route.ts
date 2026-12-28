@@ -2,22 +2,10 @@ import { NextResponse } from "next/server";
 import { serializeTurn } from "@/lib/turn-json";
 import { badRequest, mapError, readJsonObject, readSessionId } from "@/server/http";
 import { getRuntime } from "@/server/runtime";
-import { consumeVoiceQuota } from "@/server/voice-rate-limit";
+import { consumeVoiceQuota, voiceRateLimitMessage } from "@/server/voice-rate-limit";
 
 const MAX_AUDIO_BYTES = 2 * 1024 * 1024;
 const MAX_TEXT_CHARS = 1000;
-
-function formatWait(seconds: number): string {
-  if (seconds >= 3600) {
-    const hours = Math.ceil(seconds / 3600);
-    return `${hours} ${hours === 1 ? "hour" : "hours"}`;
-  }
-  if (seconds >= 60) {
-    const minutes = Math.ceil(seconds / 60);
-    return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
-  }
-  return `${seconds} ${seconds === 1 ? "second" : "seconds"}`;
-}
 
 export async function POST(request: Request): Promise<NextResponse> {
   try {
@@ -31,7 +19,7 @@ export async function POST(request: Request): Promise<NextResponse> {
           {
             error: {
               code: "VOICE_RATE_LIMITED",
-              message: `Voice demo limit reached. Type your order, or try again in ${formatWait(quota.retryAfterSeconds)}.`,
+              message: voiceRateLimitMessage(quota.retryAfterSeconds),
             },
           },
           {

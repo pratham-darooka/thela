@@ -19,6 +19,7 @@ import {
   type KioskSession,
   type SessionSnapshot,
   type TokenUsage,
+  type TurnPreview,
   type TurnResult,
   type TurnStatus,
 } from "../ports/inbound";
@@ -228,6 +229,42 @@ export class KioskSessionService implements KioskSession {
       });
     }
     return this.runTurn({ session, menu, transcript, timings });
+  }
+
+  /**
+   * Dry-run a partial spoken phrase against the current draft. Nothing is stored, placed, or
+   * spoken. Confirm and cancel intents keep the preview unchanged, because placing or clearing
+   * an order must only happen on the final transcript.
+   */
+  async previewText(sessionId: string, text: string): Promise<TurnPreview> {
+    const { session, menu } = await this.load(sessionId);
+    const transcript = text.trim();
+    const unchanged = (): TurnPreview => ({
+      sessionId: session.id,
+      transcript,
+      applied: false,
+      cart: buildCartView(menu, session.draft),
+    });
+    if (transcript.length === 0 || transcript.length > MAX_TEXT_LENGTH) return unchanged();
+
+    const answer = await this.deps.decision.choose(transcript, INTENT_QUESTION);
+    const intent: Intent = isIntent(answer.choice) ? answer.choice : "OTHER";
+    if (intent !== "ADD_ITEM" && intent !== "MODIFY_ITEM" && intent !== "REMOVE_ITEM") return unchanged();
+
+    let outcome: ProposalOutcome;
+    try {
+      outcome = await this.proposeOutcome({ transcript, menu, draft: session.draft, mode: "utterance" });
+    } catch (error) {
+      if (error instanceof ModelOutputError) return unchanged();
+      throw error;
+    }
+    if (outcome.kind !== "applied") return unchanged();
+    return {
+      sessionId: session.id,
+      transcript,
+      applied: true,
+      cart: buildCartView(menu, outcome.draft),
+    };
   }
 
   async composeText(sessionId: string, text: string): Promise<TurnResult> {

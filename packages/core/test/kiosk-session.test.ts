@@ -384,6 +384,124 @@ describe("KioskSessionService.submitAudio", () => {
   });
 });
 
+describe("KioskSessionService.previewText", () => {
+  it("previews a change without saving the draft, placing an order, or speaking", async () => {
+    const tts = new FakeTts();
+    const { service, sessionId, store, orders } = await setup({
+      intents: ["ADD_ITEM", "ADD_ITEM"],
+      patches: [ADD_LATTE, ADD_BROWNIE],
+      tts,
+    });
+    const applied = await service.submitText(sessionId, "a latte");
+    expect(applied.status).toBe("applied");
+    const before = structuredClone(store.sessions.get(sessionId));
+    const spokenBefore = tts.texts.length;
+
+    const preview = await service.previewText(sessionId, "  a brownie ");
+    expect(preview).toEqual({
+      sessionId,
+      transcript: "a brownie",
+      applied: true,
+      cart: {
+        lines: expect.arrayContaining([
+          expect.objectContaining({ itemId: "hot-latte", quantity: 1 }),
+          expect.objectContaining({ itemId: "chocolate-brownie", quantity: 1 }),
+        ]),
+        itemCount: 2,
+        subtotalMinor: 46000,
+        currency: "INR",
+      },
+    });
+    expect(store.sessions.get(sessionId)).toEqual(before);
+    expect(orders.placed).toHaveLength(0);
+    expect(tts.texts).toHaveLength(spokenBefore);
+  });
+
+  it("never places or clears an order from a preview of confirm or cancel", async () => {
+    const tts = new FakeTts();
+    const { service, sessionId, store, orders, decision } = await setup({
+      intents: ["ADD_ITEM", "CONFIRM_ORDER", "CANCEL_ORDER"],
+      patches: [ADD_BROWNIE],
+      tts,
+    });
+    await service.submitText(sessionId, "a brownie");
+    const before = structuredClone(store.sessions.get(sessionId));
+
+    const confirmPreview = await service.previewText(sessionId, "confirm");
+    expect(confirmPreview.applied).toBe(false);
+    expect(confirmPreview.cart.lines.map((line) => line.itemId)).toEqual(["chocolate-brownie"]);
+    const cancelPreview = await service.previewText(sessionId, "cancel everything");
+    expect(cancelPreview.applied).toBe(false);
+    expect(cancelPreview.cart.lines.map((line) => line.itemId)).toEqual(["chocolate-brownie"]);
+
+    expect(store.sessions.get(sessionId)).toEqual(before);
+    expect(orders.placed).toHaveLength(0);
+    expect(tts.texts).toHaveLength(1);
+    expect(decision.calls.map((call) => call.state)).toEqual(["a brownie", "confirm", "cancel everything"]);
+  });
+
+  it("keeps the clear part of a partial preview and ignores unclear or empty phrases", async () => {
+    const { service, sessionId, store } = await setup({
+      intents: ["ADD_ITEM", "ADD_ITEM", "ADD_ITEM"],
+      patches: [
+        {
+          patch: ADD_LATTE,
+          usage: { inputTokens: 20, outputTokens: 4 },
+          clarification: {
+            message: "Added Hot Latte. Did you mean Mocha or Hot Chocolate?",
+            reason: "AMBIGUOUS_ITEM",
+            sourceText: "mocha",
+            candidates: [{ id: "mocha", label: "Cafe Mocha", phrase: "Cafe Mocha" }],
+          },
+        },
+        {
+          patch: { operations: [] },
+          usage: { inputTokens: 20, outputTokens: 4 },
+          clarification: {
+            message: "Did you mean Hot Latte or Iced Latte?",
+            reason: "AMBIGUOUS_ITEM",
+            sourceText: "latte",
+            candidates: [{ id: "hot-latte", label: "Hot Latte", phrase: "Hot Latte" }],
+          },
+        },
+        new ModelOutputError("llm", "not json"),
+      ],
+    });
+    const partial = await service.previewText(sessionId, "a latte and a mocha");
+    expect(partial.applied).toBe(true);
+    expect(partial.cart.lines.map((line) => line.itemId)).toEqual(["hot-latte"]);
+
+    const clarified = await service.previewText(sessionId, "a latte");
+    expect(clarified.applied).toBe(false);
+    expect(clarified.cart.lines).toEqual([]);
+
+    const malformed = await service.previewText(sessionId, "something odd");
+    expect(malformed.applied).toBe(false);
+    expect(malformed.cart.lines).toEqual([]);
+
+    const empty = await service.previewText(sessionId, "   ");
+    expect(empty.applied).toBe(false);
+    expect(store.sessions.get(sessionId)?.draft.lines).toEqual([]);
+  });
+
+  it("skips the router for empty or overlong previews and propagates provider failures", async () => {
+    const skipped = await setup();
+    const empty = await skipped.service.previewText(skipped.sessionId, "   ");
+    expect(empty.applied).toBe(false);
+    const long = await skipped.service.previewText(skipped.sessionId, "a".repeat(501));
+    expect(long.applied).toBe(false);
+    expect(skipped.decision.calls).toHaveLength(0);
+
+    const failing = await setup({
+      intents: ["ADD_ITEM"],
+      patches: [new ProviderError("llm", "HTTP 503", 503)],
+    });
+    await expect(failing.service.previewText(failing.sessionId, "a latte")).rejects.toBeInstanceOf(ProviderError);
+    const ok = await setup();
+    await expect(ok.service.previewText("missing", "a latte")).rejects.toBeInstanceOf(SessionNotFoundError);
+  });
+});
+
 describe("KioskSessionService.confirm and cancel", () => {
   it("confirms a draft through the order sink", async () => {
     const { service, sessionId, orders } = await setup({ intents: ["ADD_ITEM"], patches: [ADD_LATTE] });

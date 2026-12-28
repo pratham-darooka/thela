@@ -8,7 +8,8 @@ Do not change these shapes without checking the provider documentation.
 
 | Adapter | Endpoint | Auth and body | Notes |
 | --- | --- | --- | --- |
-| Sarvam speech to text | `POST https://api.sarvam.ai/speech-to-text` | Header `api-subscription-key`. Multipart `file`, `model`, `mode=transcribe`. | Model `saaras:v4` by default. Strips MIME parameters such as `;codecs=opus` because Sarvam rejects them. |
+| Sarvam speech to text (REST) | `POST https://api.sarvam.ai/speech-to-text` | Header `api-subscription-key`. Multipart `file`, `model`, `mode=transcribe`. | Model `saaras:v4` by default. Strips MIME parameters such as `;codecs=opus` because Sarvam rejects them. Used as the clip fallback and by `submitAudio`. |
+| Sarvam Realtime Streaming speech to text | `GET wss://api.sarvam.ai/speech-to-text-realtime/ws` | Official `sarvamai` SDK `1.1.25`. Query `language_code=auto`, `model=saaras:v4`, `stream_type=fast`, `mode=transcribe`, `endpointing=vad`, `encoding=linear16`, `sample_rate=16000`, `threshold=0.3`, `prefix_padding_ms=300`, `silence_duration_ms=800`, `min_speech_duration_ms=200`, optional JSON `keyterms` and `prompt`. Key in `Api-Subscription-Key`. | Partial and final transcripts. One connection per utterance. Audio is client JSON `{"event":"audio_input","audio":"<base64>"}` with raw 16 kHz mono linear16 PCM, at most 16,000 bytes per frame. Stop sends `{"event":"end"}` and waits for `transcript.final` and `session.end`. Odia is `or-IN` on this endpoint. |
 | Sarvam text to speech | `POST https://api.sarvam.ai/text-to-speech` | Header `api-subscription-key`. Body `{ text, language_code, model, speaker, output_audio_codec }`. | Model `bulbul:v4-flash` by default with speaker `shubh_enhi_ads`. `bulbul:v3` defaults to `shubh`. Returns base64 audio in `audios[0]`. Used only when `SARVAM_TTS=on` and no ElevenLabs key is set. |
 | TypeSafe Jev intent router | `POST https://api.typesafe.ai/v1/systemone` | Header `Authorization: Bearer`. Body `{ model, state, questions }`. | Reads `answers.intent`. |
 | ElevenLabs text to speech | `POST https://api.elevenlabs.io/v1/text-to-speech/{voice_id}?output_format=mp3_44100_128` | Header `xi-api-key`. Body `{ text, model_id }`. | Returns MP3 bytes. Playback pauses voice detection. Takes priority over Sarvam TTS when both are configured. |
@@ -20,6 +21,7 @@ Do not change these shapes without checking the provider documentation.
 | Port | Live adapter | Local fallback |
 | --- | --- | --- |
 | `SpeechToText` | `SarvamSpeechToText` | None. The mic button stays off without `SARVAM_API_KEY`. |
+| `StreamingSpeechToText` | `SarvamRealtimeSpeechToText` | None. Live streaming falls back to the recorded REST clip if the socket fails. |
 | `DecisionModel` | `JevDecisionModel` | `RuleBasedDecisionModel` |
 | `LanguageModel` | `LlmLanguageModel` | `RuleBasedLanguageModel` |
 | `TextToSpeech` | `ElevenLabsTextToSpeech`, or `SarvamTextToSpeech` when `SARVAM_TTS=on` | None. Replies stay text. |
@@ -49,6 +51,22 @@ The LLM parser uses the same patch contract and can do more:
 
 The demo resolves a clarification candidate by replacing `sourceText` in the pad when it appears there, or by appending the candidate phrase.
 
+## Realtime speech to text
+
+`SarvamRealtimeSpeechToText` implements the `StreamingSpeechToText` port with the official `sarvamai` SDK. The `attachVoiceStream` relay in the same package handles one browser utterance at a time:
+
+- Browser to relay: raw 16 kHz mono linear16 PCM frames and `{"type":"stop"}`. Relay to browser: `ready`, `partial`, `final`, and `error`. `final` is terminal.
+- The relay buffers a short pre-roll while Sarvam opens, validates each audio frame, forwards partials, and closes with code 1000 after the final transcript. It sends structured non-fatal or fatal errors with user-safe text. Provider details stay in server logs.
+- Reconnect is disabled on the SDK socket (`reconnectAttempts: 0`, `shouldReconnect: () => false`) because each socket serves one utterance. A drop becomes a REST clip fallback in the browser.
+- Keyterms come from available menu item names, up to 50 terms of 64 characters. `saaras:v4` supports keyterms. `saaras:v3-realtime` is accepted as a legacy model but keyterms are omitted for it. `SARVAM_STT_LANGUAGE` defaults to `auto` and accepts only the realtime language list (`or-IN` for Odia).
+- `SARVAM_STT_MODEL=saaras:v4` is required for streaming. If the configured model is a REST-only value, the live relay reports unavailable and the browser uses the REST clip path with that model.
+
+The relay is shared by local and Vercel:
+
+- Local `apps/demo/server.ts` upgrades `/api/voice/stream` with `ws` and sends other upgrades to Next.js for HMR.
+- Vercel `apps/demo/src/app/api/voice/stream/route.ts` uses `upgradeWebSocket` from `@vercel/functions`. The route exists only for that upgrade path on Vercel; plain local GET requests return 426.
+- The route and local server check the same voice quota as `/api/turn` before opening a provider socket. Rate-limit or not-configured refusals are sent as structured WebSocket errors and close without opening Sarvam.
+
 ## How to add an adapter
 
 1. Define the port method and types in `packages/core/src/ports/outbound.ts`.
@@ -76,6 +94,12 @@ Verified on 2026-12-16 for menu import with an OpenRouter free endpoint (`openro
 - Text menu import read a sample 7-item menu into Thela JSON with variants and add-on groups.
 - Photo menu import read a PNG menu image with 7 items, 7 option groups, and 10 options. Variants and add-ons came through with the correct prices.
 - Free models vary from run to run. One run missed a simple item and another missed one variant. One free request took 73 s and one timed out at 90 s. Pay for a stronger model for production imports.
+
+Verified on 2026-12-28:
+
+- Local `/api/voice/stream` WebSocket upgrade and refusal handling on the custom Node server. A handshake to Sarvam Realtime Streaming opened and returned a structured `invalid_subscription_key` error event with a placeholder key, which the relay converted to a fatal browser error and close 1011.
+- Chromium with a fake microphone and a mocked WebSocket stream verified the browser path: PCM capture and VAD, partial text in the order pad, `Live preview` slip totals, the authoritative final turn, fallback to a multipart `/api/turn` clip when the socket dropped, and rate-limit refusal stopping the microphone. Desktop 1440 px and mobile 390 px were checked with no console errors.
+- Not verified with a valid Sarvam key: live partial and final transcripts from Sarvam Realtime Streaming, live 16 kHz PCM recognition, and production Vercel `upgradeWebSocket`. Run one live voice order after setting `SARVAM_API_KEY` before relying on it.
 
 Covered by tests with fake HTTP responses, but not verified against the live services:
 

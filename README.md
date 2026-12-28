@@ -34,11 +34,12 @@
 ## Why Thela
 
 - **A waiter with an order pad, not a chatbot.** The kiosk is a street-cart counter at night: black canvas, a live order pad, and a paper slip that prints itself as the guest talks. The slip shows line items, options, kitchen notes, a rolling total, and a stamped confirmation. There is no chat window.
+- **Real-time voice, not a clip at the end.** Sarvam Realtime Streaming writes partial transcripts into the order pad while the guest speaks. A throttled dry-run parse labels the slip `Live preview` and disables Confirm until the final transcript applies once through the authoritative turn path. If the stream drops or stalls, the recorded clip falls back to REST speech to text automatically.
 - **It understands how guests really order.** Small spelling errors ("afghani chap") and short names ("lassi") resolve. "Ek", "do", and Devanagari numbers count as quantities. Two items in one spoken sentence work. When a name fits two dishes, Thela asks with tappable candidates, and any clear items in the same request are applied first. "Remove one lassi" lowers the quantity instead of dropping the line.
 - **Clarifications sit right under the pad.** An unreadable phrase never flashes errors while the guest types. A prompt waits for a 650 ms quiet beat, names the unclear words, and offers real menu candidates. A check on the pad or a tap on a candidate resolves it.
 - **Any menu can be imported.** Paste text or upload a PDF, menu photo, text file, or Thela JSON. AI reads items, prices, sizes, and add-ons into Thela format. Core then checks every rule and price before the menu goes live. The Sadak Chaap menu is only demo seed data.
 - **Swap any provider.** Speech in, speech out, intent routing, order parsing, menus, sessions, orders, and menu drafting all arrive through ports. Sarvam can cover speech in and out with one key. Local rule-based adapters keep the demo working with zero keys.
-- **Tested like a product.** 164 unit and contract tests and 26 deterministic evals cover the turn flow, destructive corrections, fuzzy and Hinglish matching, clarification candidates, partial orders, provider contracts, and menu import. Both seed menus pass with a 100% exact cart match.
+- **Tested like a product.** 192 unit and contract tests and 26 deterministic evals cover the turn flow, real-time previews, voice stream relay and fallback, destructive corrections, fuzzy and Hinglish matching, clarification candidates, partial orders, provider contracts, and menu import. Both seed menus pass with a 100% exact cart match.
 
 ## Quick start
 
@@ -130,7 +131,7 @@ flowchart LR
     UC --> Out
   end
   subgraph Driven["Driven adapters"]
-    STT["Sarvam speech to text"]
+    STT["Sarvam speech to text (realtime + REST)"]
     TTS["ElevenLabs or Sarvam text to speech"]
     Jev["TypeSafe Jev intent router"]
     LLM["OpenAI-compatible parser and menu drafter"]
@@ -151,8 +152,8 @@ flowchart LR
 
 | Package | Role |
 | --- | --- |
-| [`packages/core`](packages/core) | Domain, ports, `applyPatch` (including notes and clarification-aware turns), `KioskSessionService`, `MenuImportService`, `buildMenuFromDraft` |
-| [`packages/adapters`](packages/adapters) | Sarvam speech to text and text to speech, Jev, ElevenLabs, LLM parser and menu drafter, file catalog, in-memory store and sink, rule-based router and parser, menu file reader, CLI |
+| [`packages/core`](packages/core) | Domain, ports, `applyPatch` (including notes and clarification-aware turns), `KioskSessionService` (with dry-run `previewText`), `MenuImportService`, `buildMenuFromDraft` |
+| [`packages/adapters`](packages/adapters) | Sarvam REST and realtime speech to text, text to speech, voice stream relay, Jev, ElevenLabs, LLM parser and menu drafter, file catalog, in-memory store and sink, rule-based router and parser, menu file reader, CLI |
 | [`packages/evals`](packages/evals) | Utterance files, runner with clarification checks, report formatter, CLI |
 | [`apps/demo`](apps/demo) | Next.js 16 landing page and kiosk, API routes, runtime wiring, Night Counter UI |
 
@@ -162,7 +163,7 @@ Read [docs/architecture.md](docs/architecture.md) for the turn flow, the live co
 
 | Variable | Provider | Effect when set | Default when absent |
 | --- | --- | --- | --- |
-| `SARVAM_API_KEY` | Sarvam | Hands-free voice input. Sarvam STT `saaras:v4`. | Mic off. Typing works. |
+| `SARVAM_API_KEY` | Sarvam | Hands-free live voice input. Realtime Streaming with `saaras:v4` partials, plus a REST clip fallback. `SARVAM_STT_LANGUAGE` defaults to `auto`. | Mic off. Typing works. |
 | `SARVAM_TTS` + `SARVAM_TTS_MODEL`, `SARVAM_TTS_SPEAKER`, `SARVAM_TTS_LANGUAGE` | Sarvam TTS | Spoken replies with Bulbul when `SARVAM_TTS=on` and no ElevenLabs key is set. `bulbul:v4-flash` by default. | Text replies only. |
 | `JEV_API_KEY` | TypeSafe Jev | Intent routing for spoken turns | Local rule-based router |
 | `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL` | Any OpenAI-compatible endpoint | Order parsing, kitchen notes, LLM clarifications, and AI menu import | Local parser; AI import off |

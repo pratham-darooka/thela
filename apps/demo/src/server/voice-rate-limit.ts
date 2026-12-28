@@ -24,6 +24,23 @@ export type VoiceRateLimitDecision =
   | { allowed: true }
   | { allowed: false; retryAfterSeconds: number; limit: number };
 
+function formatWait(seconds: number): string {
+  if (seconds >= 3600) {
+    const hours = Math.ceil(seconds / 3600);
+    return `${hours} ${hours === 1 ? "hour" : "hours"}`;
+  }
+  if (seconds >= 60) {
+    const minutes = Math.ceil(seconds / 60);
+    return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
+  }
+  return `${seconds} ${seconds === 1 ? "second" : "seconds"}`;
+}
+
+/** One user-facing message for REST audio and streaming voice quota refusals. */
+export function voiceRateLimitMessage(retryAfterSeconds: number): string {
+  return `Voice demo limit reached. Type your order, or try again in ${formatWait(retryAfterSeconds)}.`;
+}
+
 type GuardState = {
   limiter: FixedWindowRateLimiter;
   fallback: FixedWindowRateLimiter;

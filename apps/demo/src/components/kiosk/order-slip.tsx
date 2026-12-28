@@ -18,6 +18,8 @@ export type PlacedOrder = {
 
 type OrderSlipProps = {
   cart: CartView;
+  /** True while the slip shows a dry-run cart from a live partial transcript. */
+  previewing?: boolean;
   placedOrder: PlacedOrder | null;
   menuName: string;
   canConfirm: boolean;
@@ -63,6 +65,7 @@ function orderNumber(externalId: string): string {
  */
 export function OrderSlip({
   cart,
+  previewing = false,
   placedOrder,
   menuName,
   canConfirm,
@@ -111,7 +114,7 @@ export function OrderSlip({
               </div>
               <div className="shrink-0 text-right text-ink-muted">
                 <p className="font-bold text-ink">
-                  {placed ? orderNumber(placedOrder.externalId) : "Draft"}
+                  {placed ? orderNumber(placedOrder.externalId) : previewing ? "Live preview" : "Draft"}
                 </p>
                 <p>{date}</p>
                 <p>{time}</p>

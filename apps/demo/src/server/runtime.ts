@@ -1,4 +1,4 @@
-import { KioskSessionService, type KioskSession, type Menu } from "@thela/core";
+import { KioskSessionService, type KioskSession, type Menu, type StreamingSpeechToText } from "@thela/core";
 import {
   ElevenLabsTextToSpeech,
   InMemoryOrderSink,
@@ -13,6 +13,7 @@ import {
 } from "@thela/adapters";
 import type { ProviderStatus } from "@/lib/types";
 import { createMenuCatalog, type ThelaMenuCatalog } from "./menu-store";
+import { createRealtimeSpeechToTextFromEnv } from "./voice-stream";
 
 
 export type LlmSettings = {
@@ -28,6 +29,8 @@ export type AppRuntime = {
   menuId: string;
   providers: ProviderStatus;
   llm: LlmSettings | null;
+  /** Present when SARVAM_API_KEY is set. Used by the WebSocket voice stream route. */
+  realtimeSpeechToText?: StreamingSpeechToText;
 };
 
 const RUNTIME_KEY = Symbol.for("thela.runtime");
@@ -76,6 +79,7 @@ async function buildRuntime(): Promise<AppRuntime> {
         ...(env.SARVAM_STT_MODEL ? { model: env.SARVAM_STT_MODEL } : {}),
       })
     : undefined;
+  const realtimeSpeechToText = createRealtimeSpeechToTextFromEnv(env);
 
   // Spoken replies: ElevenLabs when its key is set, otherwise Sarvam Bulbul when the same
   // Sarvam key is present and SARVAM_TTS is explicitly on. This keeps the shared demo key
@@ -111,8 +115,10 @@ async function buildRuntime(): Promise<AppRuntime> {
     menu,
     menuId: menu.id,
     llm,
+    ...(realtimeSpeechToText ? { realtimeSpeechToText } : {}),
     providers: {
       speechInput: Boolean(speechToText),
+      streamingSpeechInput: Boolean(realtimeSpeechToText),
       speechOutput: Boolean(textToSpeech),
       decision: env.JEV_API_KEY ? "jev" : "local",
       parser: llm ? "llm" : "local",
