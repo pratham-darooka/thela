@@ -98,8 +98,9 @@ Verified on 2026-12-16 for menu import with an OpenRouter free endpoint (`openro
 Verified on 2026-12-28:
 
 - Local `/api/voice/stream` WebSocket upgrade and refusal handling on the custom Node server. A handshake to Sarvam Realtime Streaming opened and returned a structured `invalid_subscription_key` error event with a placeholder key, which the relay converted to a fatal browser error and close 1011.
+- Production Vercel WebSocket route on `https://thela-tawny.vercel.app/api/voice/stream`. The upgrade reached the relay and Sarvam Realtime Streaming, then Sarvam rejected the current production `SARVAM_API_KEY` with `invalid_subscription_key`. The REST `/api/turn` path with the same key returned HTTP 403 `Invalid or missing authentication credentials`, so the microphone stayed on the REST fallback and reported 502. Replace the production key before using live voice.
 - Chromium with a fake microphone and a mocked WebSocket stream verified the browser path: PCM capture and VAD, partial text in the order pad, `Live preview` slip totals, the authoritative final turn, fallback to a multipart `/api/turn` clip when the socket dropped, and rate-limit refusal stopping the microphone. Desktop 1440 px and mobile 390 px were checked with no console errors.
-- Not verified with a valid Sarvam key: live partial and final transcripts from Sarvam Realtime Streaming, live 16 kHz PCM recognition, and production Vercel `upgradeWebSocket`. Run one live voice order after setting `SARVAM_API_KEY` before relying on it.
+- Not verified with a valid Sarvam key: live partial and final transcripts from Sarvam Realtime Streaming and live 16 kHz PCM recognition. Run one live voice order after replacing `SARVAM_API_KEY` before relying on it.
 
 Covered by tests with fake HTTP responses, but not verified against the live services:
 

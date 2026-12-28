@@ -27,22 +27,30 @@ export async function GET(request: Request): Promise<Response> {
     }
     const keyterms = parseVoiceStreamKeyterms(new URL(request.url).searchParams.get("keyterms"));
     const quota = await consumeVoiceQuota(request);
-    return await upgradeWebSocket(
-      (ws) => {
-        const transport = webSocketTransport(ws);
-        if (!quota.allowed) {
-          refuseVoiceStream(transport, {
-            code: "VOICE_RATE_LIMITED",
-            message: voiceRateLimitMessage(quota.retryAfterSeconds),
-            fatal: true,
-            retryAfterSeconds: quota.retryAfterSeconds,
-          });
-          return;
-        }
-        attachVoiceStream({ transport, stt, keyterms });
-      },
-      { maxPayload: 64 * 1024 },
-    );
+    try {
+      return await upgradeWebSocket(
+        (ws) => {
+          const transport = webSocketTransport(ws);
+          if (!quota.allowed) {
+            refuseVoiceStream(transport, {
+              code: "VOICE_RATE_LIMITED",
+              message: voiceRateLimitMessage(quota.retryAfterSeconds),
+              fatal: true,
+              retryAfterSeconds: quota.retryAfterSeconds,
+            });
+            return;
+          }
+          attachVoiceStream({ transport, stt, keyterms });
+        },
+        { maxPayload: 64 * 1024 },
+      );
+    } catch (error) {
+      // A plain HTTP GET has no upgrade context. Tell the caller how to use this route.
+      if (error instanceof Error && error.message.includes("upgradeWebSocket is not available")) {
+        return jsonError(426, "UPGRADE_REQUIRED", "Open this route with a WebSocket upgrade.");
+      }
+      throw error;
+    }
   } catch (error) {
     return mapError(error);
   }
