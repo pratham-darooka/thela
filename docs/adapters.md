@@ -98,16 +98,15 @@ Verified on 2026-12-16 for menu import with an OpenRouter free endpoint (`openro
 Verified on 2026-12-28:
 
 - Local `/api/voice/stream` WebSocket upgrade and refusal handling on the custom Node server. A handshake to Sarvam Realtime Streaming opened and returned a structured `invalid_subscription_key` error event with a placeholder key, which the relay converted to a fatal browser error and close 1011.
-- Production Vercel WebSocket route on `https://thela-tawny.vercel.app/api/voice/stream`. The upgrade reached the relay and Sarvam Realtime Streaming, then Sarvam rejected the current production `SARVAM_API_KEY` with `invalid_subscription_key`. The REST `/api/turn` path with the same key returned HTTP 403 `Invalid or missing authentication credentials`, so the microphone stayed on the REST fallback and reported 502. Replace the production key before using live voice.
+- Production Vercel WebSocket route on `https://thela-tawny.vercel.app/api/voice/stream`. An earlier production `SARVAM_API_KEY` was rejected with `invalid_subscription_key`, and the REST `/api/turn` path with that key returned HTTP 403. The key was replaced on 2026-12-29.
 - Chromium with a fake microphone and a mocked WebSocket stream verified the browser path: PCM capture and VAD, partial text in the order pad, `Live preview` slip totals, the authoritative final turn, fallback to a multipart `/api/turn` clip when the socket dropped, and rate-limit refusal stopping the microphone. Desktop 1440 px and mobile 390 px were checked with no console errors.
-- Not verified with a valid Sarvam key: live partial and final transcripts from Sarvam Realtime Streaming and live 16 kHz PCM recognition. Run one live voice order after replacing `SARVAM_API_KEY` before relying on it.
 
 Verified on 2026-12-29 with the Thela Coffee redesign:
 
 - Local Chromium runs at 1280x800, 1440x900, 1920x1080, 1024x900, and 390x844 confirmed the editorial page and `/kiosk` with no console errors: menu expansion with native radio and checkbox controls, Cold Brew with less ice and oat milk written into the pad, slip totals, mobile fixed total bar and slip sheet, and all options round-tripping through core.
 - The mocked live voice path still works in the new counter: partial text in the pad, `Live preview` slip, authoritative final turn, confirmation stamp, REST clip fallback, and rate-limit stop behavior.
 - `21st check` reported 0 errors on the changed UI files (87 info and warning findings, 0 fixed). Hallmark `sloplint --render` reported 1 FAIL, 2 REFLEX, and 1 WARN on the counter app surface. The word-count check counts menu and receipt data as marketing copy and is waived for this interactive app surface. Tall editorial menu rows and the working counter section are intentional. The 21st.dev MCP was not signed in, so the check ran through the 21st CLI.
-- Live Sarvam authentication on production is still blocked by the invalid `SARVAM_API_KEY` noted below.
+- Production live voice on `https://thela-tawny.vercel.app/` with the replaced `SARVAM_API_KEY`: the WebSocket handshake returned `ready`, and one Chromium run with a synthetic microphone clip ("Two flat whites with oat milk") produced real-time partial text, a `Live preview` slip, an authoritative final apply, and an enabled Confirm button with no console errors.
 
 Covered by tests with fake HTTP responses, but not verified against the live services:
 

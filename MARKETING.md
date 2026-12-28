@@ -31,7 +31,7 @@ All links, drafts, and scripts below are ready to copy. Nothing in this file has
 | Unit and contract tests | 208 passing |
 | Local evals | 34/34 cases, 100% exact cart match |
 | Runs without keys | Yes, local rule-based router and parser |
-| Live demo voice input | On, through Sarvam. A valid production key is required. |
+| Live demo voice input | On, through Sarvam |
 | Menu import types | Text, PDF, photo, `.txt`, `.md`, Thela `.json` through the CLI and API |
 | UI | Thela Coffee: walnut room, limestone counter, inline coffee menu, live order pad, ivory paper slip, Hairline brewer |
 | Live demo | https://thela-tawny.vercel.app |
