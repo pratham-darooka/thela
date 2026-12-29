@@ -314,7 +314,9 @@ describe("rule-based voice ordering flow", () => {
     expect(noOat.status).toBe("applied");
     expect(noOat.cart.lines[0]?.options.map((option) => option.id)).toEqual(["small", "whole"]);
     const noShot = await service.submitText(sessionId, "no extra shot");
-    expect(noShot.status).toBe("applied");
+    expect(noShot.status).toBe("unchanged");
+    expect(noShot.replyText).not.toContain("Updated your order");
+    expect(noShot.cart.lines[0]?.options.map((option) => option.id)).toEqual(["small", "whole"]);
   });
 
   it("removes an option from a multi-select group", async () => {
@@ -614,5 +616,243 @@ describe("local parser intelligence", () => {
     const removed = await service.submitText(sessionId, "remove the flat white");
     expect(removed.status).toBe("applied");
     expect(removed.cart.lines).toEqual([]);
+  });
+});
+
+describe("Thela Coffee follow-up references and order focus", () => {
+  const optionNames = (line: { options: Array<{ groupId: string; name: string }> }, groupId: string) =>
+    line.options.find((option) => option.groupId === groupId)?.name;
+
+  it("makes a flat white two and charges ₹520", async () => {
+    const { service } = makeService(coffeeMenu);
+    const { sessionId } = await service.start("thela-coffee");
+    const first = await service.submitText(sessionId, "A flat white");
+    expect(first.status).toBe("applied");
+    expect(first.cart.focusLineId).toBe("line-1");
+    expect(first.cart.subtotalMinor).toBe(26000);
+
+    const second = await service.submitText(sessionId, "Make it two");
+    expect(second.status).toBe("applied");
+    expect(second.cart.lines).toHaveLength(1);
+    expect(second.cart.lines[0]?.quantity).toBe(2);
+    expect(second.cart.subtotalMinor).toBe(52000);
+  });
+
+  it("rebuilds the same quantity change from the full pad text", async () => {
+    const { service } = makeService(coffeeMenu);
+    const { sessionId } = await service.start("thela-coffee");
+    const result = await service.composeText(sessionId, "A flat white, Make it two");
+    expect(result.status).toBe("applied");
+    expect(result.cart.lines[0]?.quantity).toBe(2);
+    expect(result.cart.subtotalMinor).toBe(52000);
+
+    const removed = await service.composeText(sessionId, "A flat white");
+    expect(removed.cart.lines[0]?.quantity).toBe(1);
+    expect(removed.cart.subtotalMinor).toBe(26000);
+  });
+
+  it("changes only the referenced line and then removes the focused line with it", async () => {
+    const { service } = makeService(coffeeMenu);
+    const { sessionId } = await service.start("thela-coffee");
+    const base = "A flat white with regular sugar, and a cold brew with less ice";
+    const added = await service.composeText(sessionId, base);
+    expect(added.cart.lines.map((line) => line.itemId)).toEqual(["flat-white", "cold-brew"]);
+    expect(optionNames(added.cart.lines[0]!, "sweetness")).toBe("Regular Sugar");
+    expect(added.cart.focusLineId).toBe("line-2");
+
+    const changed = await service.submitText(sessionId, "No sugar in the first");
+    expect(changed.status).toBe("applied");
+    expect(changed.cart.lines).toHaveLength(2);
+    expect(optionNames(changed.cart.lines[0]!, "sweetness")).toBe("No Sugar");
+    expect(optionNames(changed.cart.lines[1]!, "sweetness")).toBe("No Sugar");
+    expect(changed.cart.lines[0]?.itemId).toBe("flat-white");
+    expect(optionNames(changed.cart.lines[1]!, "ice")).toBe("Less Ice");
+    expect(changed.cart.focusLineId).toBe("line-1");
+
+    const removed = await service.submitText(sessionId, "Remove it");
+    expect(removed.status).toBe("applied");
+    expect(removed.cart.lines.map((line) => line.itemId)).toEqual(["cold-brew"]);
+    expect(removed.cart.subtotalMinor).toBe(27000);
+
+    const rebuiltSession = await service.start("thela-coffee");
+    const rebuilt = await service.composeText(
+      rebuiltSession.sessionId,
+      `${base}, No sugar in the first, Remove it`,
+    );
+    expect(rebuilt.status).toBe("applied");
+    expect(rebuilt.cart.lines.map((line) => line.itemId)).toEqual(["cold-brew"]);
+    expect(rebuilt.cart.subtotalMinor).toBe(27000);
+  });
+
+  it("applies option edits and removal by ordinal in a three-drink order", async () => {
+    const { service } = makeService(coffeeMenu);
+    const { sessionId } = await service.start("thela-coffee");
+    const added = await service.composeText(
+      sessionId,
+      "A flat white with oat milk, a cold brew with less ice, and a cappuccino with regular sugar",
+    );
+    expect(added.cart.lines.map((line) => line.itemId)).toEqual(["flat-white", "cold-brew", "cappuccino"]);
+
+    const removed = await service.submitText(sessionId, "Remove the first one");
+    expect(removed.status).toBe("applied");
+    expect(removed.cart.lines.map((line) => line.itemId)).toEqual(["cold-brew", "cappuccino"]);
+
+    const changed = await service.submitText(sessionId, "No sugar in the second one");
+    expect(changed.status).toBe("applied");
+    expect(changed.cart.lines.map((line) => line.itemId)).toEqual(["cold-brew", "cappuccino"]);
+    expect(changed.cart.lines).toHaveLength(2);
+    expect(optionNames(changed.cart.lines[1]!, "sweetness")).toBe("No Sugar");
+    expect(changed.cart.focusLineId).toBe("line-3");
+  });
+
+  it("targets another line with oat milk for the second", async () => {
+    const { service } = makeService(coffeeMenu);
+    const { sessionId } = await service.start("thela-coffee");
+    await service.composeText(
+      sessionId,
+      "A flat white with oat milk, a cold brew with less ice, and a cappuccino",
+    );
+    const changed = await service.submitText(sessionId, "Oat milk for the second");
+    expect(changed.status).toBe("applied");
+    expect(changed.cart.lines).toHaveLength(3);
+    expect(optionNames(changed.cart.lines[0]!, "milk-hot")).toBe("Oat Milk");
+    expect(optionNames(changed.cart.lines[1]!, "milk-cold")).toBe("Oat Milk");
+    expect(changed.cart.lines[2]?.itemId).toBe("cappuccino");
+    expect(changed.cart.focusLineId).toBe("line-2");
+  });
+
+  it("asks which flat white is meant and resolves the next short answer", async () => {
+    const { service } = makeService(coffeeMenu);
+    const { sessionId } = await service.start("thela-coffee");
+    const added = await service.composeText(
+      sessionId,
+      "A flat white with oat milk, and a flat white with whole milk",
+    );
+    expect(added.cart.lines).toHaveLength(2);
+    expect(added.cart.subtotalMinor).toBe(57000);
+
+    const asked = await service.submitText(sessionId, "Remove the flat white");
+    expect(asked.status).toBe("clarified");
+    expect(asked.clarification?.reason).toBe("AMBIGUOUS_LINE");
+    expect(asked.clarification?.candidates.map((candidate) => candidate.id)).toEqual(["line-1", "line-2"]);
+    expect(asked.clarification?.candidates.map((candidate) => candidate.label)).toEqual([
+      "Flat White with Oat Milk",
+      "Flat White",
+    ]);
+    expect(asked.clarification?.candidates.map((candidate) => candidate.phrase)).toEqual([
+      "remove the first one",
+      "remove the second one",
+    ]);
+    expect(asked.cart.lines).toHaveLength(2);
+    expect(asked.cart.subtotalMinor).toBe(57000);
+
+    const answered = await service.submitText(sessionId, "the first one");
+    expect(answered.status).toBe("applied");
+    expect(answered.cart.lines.map((line) => line.itemId)).toEqual(["flat-white"]);
+    expect(optionNames(answered.cart.lines[0]!, "milk-hot")).toBe("Whole Milk");
+    expect(answered.cart.subtotalMinor).toBe(26000);
+  });
+
+  it("resolves a candidate phrase that replaces the unclear chunk in the pad", async () => {
+    const { service } = makeService(coffeeMenu);
+    const { sessionId } = await service.start("thela-coffee");
+    const base = "A flat white with oat milk, and a flat white with whole milk";
+    const asked = await service.composeText(sessionId, `${base}, Remove the flat white`);
+    expect(asked.status).toBe("clarified");
+    expect(asked.clarification?.partial).toBe(true);
+    expect(asked.clarification?.sourceText).toBe("remove the flat white");
+    expect(asked.clarification?.candidates.map((candidate) => candidate.phrase)).toEqual([
+      "remove the first one",
+      "remove the second one",
+    ]);
+    expect(asked.cart.lines).toHaveLength(2);
+
+    const phrase = asked.clarification?.candidates[1]?.phrase ?? "";
+    const tapped = await service.composeText(sessionId, `${base}, ${phrase}`);
+    expect(tapped.status).toBe("applied");
+    expect(tapped.cart.lines.map((line) => line.itemId)).toEqual(["flat-white"]);
+    expect(optionNames(tapped.cart.lines[0]!, "milk-hot")).toBe("Oat Milk");
+    expect(tapped.cart.subtotalMinor).toBe(31000);
+  });
+
+  it("does not announce an update when Make it two changes nothing", async () => {
+    const { service } = makeService(coffeeMenu);
+    const { sessionId } = await service.start("thela-coffee");
+    await service.composeText(sessionId, "A flat white");
+    const first = await service.submitText(sessionId, "Make it two");
+    expect(first.status).toBe("applied");
+    expect(first.cart.lines[0]?.quantity).toBe(2);
+
+    const spoken = await service.submitText(sessionId, "Make it two");
+    expect(spoken.status).toBe("unchanged");
+    expect(spoken.replyText).toBe("No change. Your total is ₹520.");
+    expect(spoken.replyText).not.toContain("Order updated");
+    expect(spoken.replyText).not.toContain("Updated your order");
+    expect(spoken.cart.lines[0]?.quantity).toBe(2);
+    expect(spoken.cart.subtotalMinor).toBe(52000);
+
+    const composed = await service.composeText(sessionId, "A flat white, Make it two");
+    expect(composed.status).toBe("unchanged");
+    expect(composed.replyText).not.toContain("Order updated");
+    expect(composed.cart.lines[0]?.quantity).toBe(2);
+    expect(composed.cart.subtotalMinor).toBe(52000);
+  });
+
+  it("treats ordinal words as line references, never as another command", async () => {
+    const { service } = makeService(coffeeMenu);
+    const { sessionId } = await service.start("thela-coffee");
+    await service.composeText(sessionId, "A flat white, and a cappuccino");
+    const changed = await service.submitText(sessionId, "Make the second one two");
+    expect(changed.status).toBe("applied");
+    expect(changed.cart.lines.map((line) => `${line.quantity}x ${line.itemId}`)).toEqual([
+      "1x flat-white",
+      "2x cappuccino",
+    ]);
+    expect(changed.cart.focusLineId).toBe("line-2");
+  });
+
+  it("clones the focused line options for another, one more, and again", async () => {
+    const { service } = makeService(coffeeMenu);
+    const { sessionId } = await service.start("thela-coffee");
+    await service.composeText(sessionId, "A flat white with oat milk, and a cappuccino");
+    const another = await service.submitText(sessionId, "Another one");
+    expect(another.status).toBe("applied");
+    expect(another.cart.lines.map((line) => `${line.quantity}x ${line.itemId}`)).toEqual([
+      "1x flat-white",
+      "2x cappuccino",
+    ]);
+    expect(another.cart.focusLineId).toBe("line-2");
+
+    const oneMore = await service.submitText(sessionId, "One more of the first one");
+    expect(oneMore.status).toBe("applied");
+    expect(oneMore.cart.lines.map((line) => `${line.quantity}x ${line.itemId}`)).toEqual([
+      "2x flat-white",
+      "2x cappuccino",
+    ]);
+    expect(optionNames(oneMore.cart.lines[0]!, "milk-hot")).toBe("Oat Milk");
+    expect(oneMore.cart.subtotalMinor).toBe(2 * 31000 + 2 * 24000);
+
+    const again = await service.submitText(sessionId, "Again");
+    expect(again.status).toBe("applied");
+    expect(again.cart.lines[0]?.quantity).toBe(3);
+    expect(optionNames(again.cart.lines[0]!, "milk-hot")).toBe("Oat Milk");
+  });
+
+  it("removes the whole ordinal line even when its quantity is above one", async () => {
+    const { service } = makeService(coffeeMenu);
+    const { sessionId } = await service.start("thela-coffee");
+    await service.composeText(sessionId, "Two flat whites with oat milk, and a cold brew");
+    const removed = await service.submitText(sessionId, "Remove the first one");
+    expect(removed.status).toBe("applied");
+    expect(removed.cart.lines.map((line) => line.itemId)).toEqual(["cold-brew"]);
+  });
+
+  it("keeps the draft unchanged and clarifies when a pronoun has no target", async () => {
+    const { service } = makeService(coffeeMenu);
+    const { sessionId } = await service.start("thela-coffee");
+    const result = await service.submitText(sessionId, "Remove it");
+    expect(result.status).toBe("clarified");
+    expect(result.cart.lines).toEqual([]);
+    expect(result.replyText).toBe("Your order is empty. Add an item first.");
   });
 });

@@ -13,7 +13,7 @@ import type {
   ProposePatchInput,
   ProposedPatch,
 } from "@thela/core";
-import { ModelOutputError, applyPatch, emptyDraft } from "@thela/core";
+import { ModelOutputError, ORDINAL_WORDS, applyPatch, emptyDraft, matchPendingChoice, ordinalWord } from "@thela/core";
 
 type AliasMatch = { id: string; start: number; end: number; length: number };
 type Candidate = { id: string; phrases: string[] };
@@ -85,7 +85,7 @@ const NUMBER_PATTERN = new RegExp(
 
 const REMOVE_START = /^(please\s+)?(remove|delete|cancel|take off|take away|drop|hold|minus|hatao|hata do)\b/;
 const REMOVE_INLINE = /\b(without|no|hold the|no more)\s+/;
-const ANOTHER_PATTERN = /\b(another|one more|more of the|again|second)\b/;
+const ANOTHER_PATTERN = /\b(another|one more|more of the|again)\b/;
 const QUANTITY_CHANGE_PATTERN = /\b(make|set|change|update|put|reduce|kar do|karo)\b/;
 const ADD_HINT_PATTERN = /\b(i'?d like|i would like|i want|i'?ll|can i|give me|get me|add|order|take|have)\b/;
 const DECREMENT_PATTERN = /(?<![\p{L}\p{M}\p{N}])(one|1|single|ek|एक)(?![\p{L}\p{M}\p{N}])/u;
@@ -228,6 +228,143 @@ function lastLine(lines: OrderLine[], predicate: (line: OrderLine) => boolean): 
     if (line && predicate(line)) return line;
   }
   return undefined;
+}
+
+/** The focused line, or the last line only when the draft has no valid focus. */
+function focusedLine(draft: OrderDraft): OrderLine | undefined {
+  if (draft.focusLineId !== undefined) {
+    const focused = draft.lines.find((line) => line.id === draft.focusLineId);
+    if (focused) return focused;
+  }
+  return draft.lines[draft.lines.length - 1];
+}
+
+/** Candidate lines for an unqualified option edit: focus first, then the rest from the end. */
+function orderedTargetLines(draft: OrderDraft): OrderLine[] {
+  const focused = focusedLine(draft);
+  const ordered: OrderLine[] = focused ? [focused] : [];
+  for (let index = draft.lines.length - 1; index >= 0; index -= 1) {
+    const line = draft.lines[index];
+    if (line && line.id !== focused?.id) ordered.push(line);
+  }
+  return ordered;
+}
+
+const ORDINAL_PATTERN = new RegExp(
+  `\\b(?:the\\s+)?(${ORDINAL_WORDS.join("|")}|(?:[1-9]|1\\d|20)(?:st|nd|rd|th))\\b|\\b(?:item|number|line)\\s+(\\d+)\\b`,
+  "u",
+);
+
+type OrdinalReference = { position: number; start: number; end: number };
+
+function ordinalPosition(token: string): number | undefined {
+  const wordIndex = ORDINAL_WORDS.indexOf(token as (typeof ORDINAL_WORDS)[number]);
+  if (wordIndex >= 0) return wordIndex + 1;
+  const numeric = token.match(/^(\d+)(?:st|nd|rd|th)$/);
+  if (numeric?.[1]) {
+    const value = Number(numeric[1]);
+    return Number.isInteger(value) && value >= 1 ? value : undefined;
+  }
+  return undefined;
+}
+
+function findOrdinalReference(text: string): OrdinalReference | undefined {
+  const match = ORDINAL_PATTERN.exec(text);
+  if (!match) return undefined;
+  const word = match[1];
+  const digits = match[2];
+  const position = word !== undefined ? ordinalPosition(word) : digits !== undefined ? Number(digits) : undefined;
+  if (position === undefined || !Number.isInteger(position) || position < 1) return undefined;
+  return { position, start: match.index, end: match.index + match[0].length };
+}
+
+function ordinalReference(position: number): string {
+  const word = ordinalWord(position);
+  return word ? `the ${word} one` : `item ${position}`;
+}
+
+function resolveOrdinalLine(draft: OrderDraft, ordinal: OrdinalReference): OrderLine {
+  const line = draft.lines[ordinal.position - 1];
+  if (line) return line;
+  if (draft.lines.length === 0) {
+    throw new ClarifyError({ message: "Your order is empty. Add an item first.", reason: "OTHER", candidates: [] });
+  }
+  throw new ClarifyError({
+    message: `Your order has only ${draft.lines.length} ${draft.lines.length === 1 ? "item" : "items"}.`,
+    reason: "OTHER",
+    candidates: [],
+  });
+}
+
+/** Short readable name for one line, such as "Flat White with Oat Milk". */
+function lineLabel(menu: Menu, line: OrderLine): string {
+  const item = itemOfLine(menu, line);
+  const optionNames: string[] = [];
+  if (item) {
+    for (const group of groupsOf(menu, item)) {
+      for (const optionId of line.optionIds) {
+        if (optionId === group.defaultOptionId) continue;
+        const option = group.options.find((candidate) => candidate.id === optionId);
+        if (option) optionNames.push(option.name);
+      }
+    }
+  }
+  const quantity = line.quantity > 1 ? `${line.quantity}× ` : "";
+  const base = item?.name ?? line.itemId;
+  const withOptions = optionNames.length > 0 ? ` with ${optionNames.join(", ")}` : "";
+  const note = line.note ? ` (${line.note})` : "";
+  return `${quantity}${base}${withOptions}${note}`;
+}
+
+/** Replace the item mention, and a leading "the", with an ordinal line reference. */
+function replaceItemWithOrdinal(text: string, itemMatch: AliasMatch, position: number): string {
+  let start = itemMatch.start;
+  if (text.slice(0, start).endsWith("the ")) start -= 4;
+  return `${text.slice(0, start)}${ordinalReference(position)}${text.slice(itemMatch.end)}`.replace(/\s+/g, " ").trim();
+}
+
+type LineMatch = { line: OrderLine; position: number };
+
+function lineMatchesForItem(draft: OrderDraft, itemId: string): LineMatch[] {
+  const matches: LineMatch[] = [];
+  draft.lines.forEach((line, index) => {
+    if (line.itemId === itemId) matches.push({ line, position: index + 1 });
+  });
+  return matches;
+}
+
+function ambiguousLineError(
+  menu: Menu,
+  matches: LineMatch[],
+  text: string,
+  itemMatch: AliasMatch,
+  action: "remove" | "modify" | "another",
+): ClarifyError {
+  const item = menu.items.find((candidate) => candidate.id === itemMatch.id);
+  const name = item?.name ?? "item";
+  const candidates: ClarificationCandidate[] = matches.slice(0, 5).map(({ line, position }) => ({
+    id: line.id,
+    label: lineLabel(menu, line),
+    phrase:
+      action === "another"
+        ? `another of ${ordinalReference(position)}`
+        : replaceItemWithOrdinal(text, itemMatch, position),
+  }));
+  const message =
+    action === "another" ? `Which ${name} would you like another of?` : `Which ${name} do you mean?`;
+  return new ClarifyError({ message, reason: "AMBIGUOUS_LINE", sourceText: text, candidates });
+}
+
+type ParseOptions = {
+  /** Line chosen by the guest to answer an earlier ambiguity. */
+  forcedLineId?: string;
+  /** Ordinal line reference found in this phrase, if any. */
+  ordinal?: OrdinalReference;
+};
+
+function forcedTarget(draft: OrderDraft, options: ParseOptions): OrderLine | undefined {
+  if (!options.forcedLineId) return undefined;
+  return draft.lines.find((line) => line.id === options.forcedLineId);
 }
 
 function itemCandidates(menu: Menu): Candidate[] {
@@ -493,8 +630,26 @@ function analyze(menu: Menu, text: string): Parsed {
   return { text, itemMatches, quantity: findNumber(masked) };
 }
 
-function handleRemove(menu: Menu, draft: OrderDraft, parsed: Parsed, approx: ApproximateResolution): OrderPatch {
-  if (draft.lines.length === 0) throw new ModelOutputError("rule-based-parser", "nothing to remove");
+function removeFromLine(
+  menu: Menu,
+  line: OrderLine,
+  text: string,
+  exclude: AliasMatch[],
+  allowDecrement: boolean,
+): OrderPatch {
+  const optionIds = optionMatchesForLine(menu, line, text, exclude).map((match) => match.id);
+  if (optionIds.length > 0) return { operations: buildOptionOps(menu, line, optionIds, "remove") };
+  // "Remove one lassi" lowers the quantity when more than one is on the line.
+  if (allowDecrement && DECREMENT_PATTERN.test(text) && line.quantity > 1) {
+    return { operations: [{ op: "setQuantity", lineId: line.id, quantity: line.quantity - 1 }] };
+  }
+  return { operations: [{ op: "removeLine", lineId: line.id }] };
+}
+
+function handleRemove(menu: Menu, draft: OrderDraft, parsed: Parsed, approx: ApproximateResolution, options: ParseOptions): OrderPatch {
+  if (draft.lines.length === 0) {
+    throw new ClarifyError({ message: "Your order is empty. Add an item first.", reason: "OTHER", candidates: [] });
+  }
   let itemMatch = parsed.itemMatches[0];
 
   if (!itemMatch && approx.kind === "match") itemMatch = approx.match;
@@ -517,48 +672,78 @@ function handleRemove(menu: Menu, draft: OrderDraft, parsed: Parsed, approx: App
     }
   }
 
+  const forced = forcedTarget(draft, options);
+  if (forced) return removeFromLine(menu, forced, parsed.text, itemMatch ? [itemMatch] : [], false);
+
   if (itemMatch) {
-    const line = lastLine(draft.lines, (candidate) => candidate.itemId === itemMatch.id);
-    if (line) {
-      const optionIds = optionMatchesForLine(menu, line, parsed.text, [itemMatch]).map((match) => match.id);
-      if (optionIds.length > 0) return { operations: buildOptionOps(menu, line, optionIds, "remove") };
-      // "Remove one lassi" lowers the quantity when more than one is on the line.
-      if (DECREMENT_PATTERN.test(parsed.text) && line.quantity > 1) {
-        return { operations: [{ op: "setQuantity", lineId: line.id, quantity: line.quantity - 1 }] };
-      }
-      return { operations: [{ op: "removeLine", lineId: line.id }] };
-    }
+    const matches = lineMatchesForItem(draft, itemMatch.id);
+    if (matches.length > 1) throw ambiguousLineError(menu, matches, parsed.text, itemMatch, "remove");
+    const only = matches[0];
+    if (only) return removeFromLine(menu, only.line, parsed.text, [itemMatch], !options.ordinal);
+  }
+
+  if (options.ordinal) {
+    const line = resolveOrdinalLine(draft, options.ordinal);
+    return removeFromLine(menu, line, parsed.text, itemMatch ? [itemMatch] : [], false);
   }
 
   // The words may name an add-on that shares its name with a standalone item, such as "Sweet Lassi".
   const target = findOptionTarget(menu, draft, parsed.text);
   if (target) return { operations: buildOptionOps(menu, target.line, target.optionIds, "remove") };
 
-  if (itemMatch) throw new ModelOutputError("rule-based-parser", "item is not in the order");
+  if (itemMatch) {
+    throw new ClarifyError({
+      message: "That item is not in your order.",
+      reason: "UNKNOWN_ITEM",
+      sourceText: clarificationSource(parsed.text),
+      candidates: [],
+    });
+  }
 
   // Destructive waiter phrases that do not repeat the item name: "remove it", "cancel that", "remove everything".
   if (/\b(everything|all|the whole order|the order)\b/.test(parsed.text)) {
     return { operations: draft.lines.map((line) => ({ op: "removeLine" as const, lineId: line.id })) };
   }
   if (/\b(it|that|this|last|last one|last item)\b/.test(parsed.text)) {
-    const last = draft.lines[draft.lines.length - 1];
-    if (last) return { operations: [{ op: "removeLine", lineId: last.id }] };
+    const line = focusedLine(draft);
+    if (line) return { operations: [{ op: "removeLine", lineId: line.id }] };
   }
   throw new ModelOutputError("rule-based-parser", "could not find what to remove");
 }
 
-function handleQuantityChange(menu: Menu, draft: OrderDraft, parsed: Parsed): OrderPatch {
-  if (draft.lines.length === 0) throw new ModelOutputError("rule-based-parser", "order is empty");
+function handleQuantityChange(menu: Menu, draft: OrderDraft, parsed: Parsed, options: ParseOptions): OrderPatch {
+  if (draft.lines.length === 0) {
+    throw new ClarifyError({ message: "Your order is empty. Add an item first.", reason: "OTHER", candidates: [] });
+  }
   if (parsed.quantity === undefined) throw new ModelOutputError("rule-based-parser", "no quantity found");
-  const itemMatch = parsed.itemMatches[0];
-  const line = itemMatch
-    ? lastLine(draft.lines, (candidate) => candidate.itemId === itemMatch.id)
-    : draft.lines[draft.lines.length - 1];
+
+  const forced = forcedTarget(draft, options);
+  if (forced) return { operations: [{ op: "setQuantity", lineId: forced.id, quantity: parsed.quantity }] };
+
+  const itemMatch = parsed.itemMatches.length === 1 ? parsed.itemMatches[0] : undefined;
+  let line: OrderLine | undefined;
+  if (options.ordinal) {
+    line = resolveOrdinalLine(draft, options.ordinal);
+  } else if (itemMatch) {
+    const matches = lineMatchesForItem(draft, itemMatch.id);
+    if (matches.length > 1) throw ambiguousLineError(menu, matches, parsed.text, itemMatch, "modify");
+    line = matches[0]?.line;
+    if (!line) {
+      throw new ClarifyError({
+        message: "That item is not in your order.",
+        reason: "UNKNOWN_ITEM",
+        sourceText: clarificationSource(parsed.text),
+        candidates: [],
+      });
+    }
+  } else {
+    line = focusedLine(draft);
+  }
   if (!line) throw new ModelOutputError("rule-based-parser", "no matching order line");
   return { operations: [{ op: "setQuantity", lineId: line.id, quantity: parsed.quantity }] };
 }
 
-function handleAnother(menu: Menu, draft: OrderDraft, parsed: Parsed, approx: ApproximateResolution): OrderPatch {
+function handleAnother(menu: Menu, draft: OrderDraft, parsed: Parsed, approx: ApproximateResolution, options: ParseOptions): OrderPatch {
   let itemMatch = parsed.itemMatches[0];
   if (!itemMatch && approx.kind === "ambiguous") {
     throw new ClarifyError({
@@ -576,24 +761,38 @@ function handleAnother(menu: Menu, draft: OrderDraft, parsed: Parsed, approx: Ap
     throw new ModelOutputError("rule-based-parser", "only one item at a time is supported");
   }
 
+  const cloneLine = (line: OrderLine): OrderPatch => ({
+    operations: [
+      {
+        op: "addLine",
+        itemId: line.itemId,
+        quantity: count,
+        optionIds: [...line.optionIds],
+        ...(line.note ? { note: line.note } : {}),
+      },
+    ],
+  });
+
+  const forced = forcedTarget(draft, options);
+  if (forced) return cloneLine(forced);
+  if (options.ordinal) return cloneLine(resolveOrdinalLine(draft, options.ordinal));
+
   if (itemMatch) {
-    const existing = lastLine(draft.lines, (line) => line.itemId === itemMatch.id);
-    if (existing) {
-      return {
-        operations: [{ op: "addLine", itemId: existing.itemId, quantity: count, optionIds: [...existing.optionIds], ...(existing.note ? { note: existing.note } : {}) }],
-      };
-    }
+    const matches = lineMatchesForItem(draft, itemMatch.id);
+    if (matches.length > 1) throw ambiguousLineError(menu, matches, parsed.text, itemMatch, "another");
+    const existing = matches[0]?.line;
+    if (existing) return cloneLine(existing);
     const item = menu.items.find((candidate) => candidate.id === itemMatch.id);
     if (!item) throw new ModelOutputError("rule-based-parser", "item is not on the menu");
     const optionIds = optionMatchesForItem(menu, item, parsed.text, [itemMatch]).map((match) => match.id);
     return { operations: [{ op: "addLine", itemId: item.id, quantity: count, optionIds }] };
   }
 
-  const previous = draft.lines[draft.lines.length - 1];
-  if (!previous) throw new ModelOutputError("rule-based-parser", "order is empty");
-  return {
-    operations: [{ op: "addLine", itemId: previous.itemId, quantity: count, optionIds: [...previous.optionIds], ...(previous.note ? { note: previous.note } : {}) }],
-  };
+  const previous = focusedLine(draft);
+  if (!previous) {
+    throw new ClarifyError({ message: "Your order is empty. Add an item first.", reason: "OTHER", candidates: [] });
+  }
+  return cloneLine(previous);
 }
 
 function handleItemAdd(menu: Menu, draft: OrderDraft, parsed: Parsed, itemMatch: AliasMatch): OrderPatch {
@@ -629,9 +828,7 @@ function findOptionTarget(
   text: string,
   exclude: AliasMatch[] = [],
 ): OptionTarget | undefined {
-  for (let index = draft.lines.length - 1; index >= 0; index -= 1) {
-    const line = draft.lines[index];
-    if (!line) continue;
+  for (const line of orderedTargetLines(draft)) {
     const optionIds = optionMatchesForLine(menu, line, text, exclude).map((match) => match.id);
     if (optionIds.length > 0) return { line, optionIds };
   }
@@ -644,27 +841,44 @@ function negatedOptionMatches(text: string, matches: AliasMatch[]): AliasMatch[]
 }
 
 function findNegatedOptionTarget(menu: Menu, draft: OrderDraft, text: string): OptionTarget | undefined {
-  for (let index = draft.lines.length - 1; index >= 0; index -= 1) {
-    const line = draft.lines[index];
-    if (!line) continue;
+  for (const line of orderedTargetLines(draft)) {
     const matches = negatedOptionMatches(text, optionMatchesForLine(menu, line, text));
     if (matches.length > 0) return { line, optionIds: matches.map((match) => match.id) };
   }
   return undefined;
 }
 
-function parseDraft(menu: Menu, draft: OrderDraft, transcript: string): OrderPatch {
+function parseDraft(menu: Menu, draft: OrderDraft, transcript: string, options: ParseOptions = {}): OrderPatch {
   const text = normalize(transcript);
   if (text.length === 0) throw new ModelOutputError("rule-based-parser", "empty transcript");
   const parsed = analyze(menu, text);
   const approx: ApproximateResolution =
     parsed.itemMatches.length === 0 ? resolveApproximateItem(menu, text) : { kind: "none", suggestions: [] };
+  const withOrdinal: ParseOptions = { ...options, ordinal: findOrdinalReference(text) };
 
   // "No ice" and "no sugar" are option choices when the menu names those options. Only an explicit
   // remove verb ("remove", "cancel", "without") overrides them.
   const explicitRemove = REMOVE_START.test(text);
   const namedItemMatch =
     parsed.itemMatches.length === 1 ? parsed.itemMatches[0] : parsed.itemMatches.length === 0 && approx.kind === "match" ? approx.match : undefined;
+
+  // "No sugar in the first" or "oat milk for the second": an ordinal line reference plus an option
+  // or quantity changes only that line. "Another of the first one" belongs to the another path.
+  if (!explicitRemove && !namedItemMatch && !ANOTHER_PATTERN.test(text) && withOrdinal.ordinal) {
+    const targetLine = resolveOrdinalLine(draft, withOrdinal.ordinal);
+    const optionIds = optionMatchesForLine(menu, targetLine, text).map((match) => match.id);
+    if (optionIds.length > 0) return { operations: buildOptionOps(menu, targetLine, optionIds, "add") };
+    if (parsed.quantity !== undefined && QUANTITY_CHANGE_PATTERN.test(text)) {
+      return { operations: [{ op: "setQuantity", lineId: targetLine.id, quantity: parsed.quantity }] };
+    }
+    throw new ClarifyError({
+      message: `What would you like to change on the ${ordinalReference(withOrdinal.ordinal.position)} item?`,
+      reason: "OTHER",
+      sourceText: text,
+      candidates: [],
+    });
+  }
+
   if (!explicitRemove && !namedItemMatch) {
     const negatedTarget = findNegatedOptionTarget(menu, draft, text);
     if (negatedTarget) return { operations: buildOptionOps(menu, negatedTarget.line, negatedTarget.optionIds, "add") };
@@ -678,11 +892,11 @@ function parseDraft(menu: Menu, draft: OrderDraft, transcript: string): OrderPat
     }
   }
   if ((explicitRemove || REMOVE_INLINE.test(text)) && !selectsNegatedOption) {
-    return handleRemove(menu, draft, parsed, approx);
+    return handleRemove(menu, draft, parsed, approx, withOrdinal);
   }
 
   if (ANOTHER_PATTERN.test(text)) {
-    return handleAnother(menu, draft, parsed, approx);
+    return handleAnother(menu, draft, parsed, approx, withOrdinal);
   }
 
   // A phrase after "with" can name an add-on that also exists as a standalone item, such as "Sweet Lassi".
@@ -708,13 +922,28 @@ function parseDraft(menu: Menu, draft: OrderDraft, transcript: string): OrderPat
     if (!item || !itemMatch) throw new ModelOutputError("rule-based-parser", "item is not on the menu");
 
     if (parsed.quantity !== undefined && QUANTITY_CHANGE_PATTERN.test(text)) {
-      return handleQuantityChange(menu, draft, parsed);
+      return handleQuantityChange(menu, draft, parsed, withOrdinal);
     }
 
     const explicit = optionMatchesForItem(menu, item, text, [itemMatch]);
-    // "Make it a large latte" or "make the chaap full" changes the open line when the item is in the order.
-    if (QUANTITY_CHANGE_PATTERN.test(text) && !ADD_HINT_PATTERN.test(text)) {
-      const line = lastLine(draft.lines, (candidate) => candidate.itemId === item.id);
+    const firstOption = explicit[0];
+    const optionLeads = firstOption !== undefined && firstOption.start < itemMatch.start;
+    const changeVerb = QUANTITY_CHANGE_PATTERN.test(text);
+    // "Make it a large latte", "no sugar in the flat white", and "oat milk for the flat white"
+    // change an existing line. A phrase that starts with the item adds a new one.
+    const editsExisting =
+      options.forcedLineId !== undefined ||
+      (changeVerb && !ADD_HINT_PATTERN.test(text)) ||
+      (optionLeads && !explicitRemove && !/\b(add|order|another|more)\b/.test(text));
+    if (editsExisting) {
+      let line: OrderLine | undefined;
+      if (withOrdinal.forcedLineId !== undefined) line = forcedTarget(draft, withOrdinal);
+      if (!line && withOrdinal.ordinal) line = resolveOrdinalLine(draft, withOrdinal.ordinal);
+      if (!line) {
+        const matches = lineMatchesForItem(draft, itemMatch.id);
+        if (matches.length > 1) throw ambiguousLineError(menu, matches, text, itemMatch, "modify");
+        line = matches[0]?.line;
+      }
       if (line) {
         if (explicit.length === 0) throw new ModelOutputError("rule-based-parser", "no option found");
         return { operations: buildOptionOps(menu, line, explicit.map((match) => match.id), "add") };
@@ -743,7 +972,7 @@ function parseDraft(menu: Menu, draft: OrderDraft, transcript: string): OrderPat
   }
 
   if (parsed.quantity !== undefined && QUANTITY_CHANGE_PATTERN.test(text) && draft.lines.length > 0) {
-    return handleQuantityChange(menu, draft, parsed);
+    return handleQuantityChange(menu, draft, parsed, withOrdinal);
   }
 
   // Nothing on the menu fits. Name the unclear part so the guest can correct just that piece.
@@ -784,7 +1013,11 @@ function partMatchesOptionOfChunk(menu: Menu, chunk: string, part: string): bool
   if (!itemMatch) return false;
   const item = menu.items.find((candidate) => candidate.id === itemMatch.id);
   if (!item) return false;
-  return optionMatchesForItem(menu, item, part).length > 0;
+  const matches = optionMatchesForItem(menu, item, part);
+  if (matches.length === 0) return false;
+  // Only a bare option phrase continues the previous item. A new dish with its own options,
+  // such as "a cappuccino with regular sugar" after a cold brew, starts a new line.
+  return informativeTokens(maskText(part, matches)).length === 0;
 }
 
 /** Filler words guests type or say when they correct an order. They carry no order meaning alone. */
@@ -851,7 +1084,7 @@ type SequenceResult = { patch: OrderPatch; clarification?: ProposedClarification
  * Read a whole request as ordered chunks against a starting draft. Clear chunks are kept,
  * and the first unclear chunk becomes a clarification, so the guest only has to fix that part.
  */
-function parseSequence(menu: Menu, draft: OrderDraft, transcript: string): SequenceResult {
+function parseSequence(menu: Menu, draft: OrderDraft, transcript: string, forcedLineId?: string): SequenceResult {
   const text = normalizeOrderText(transcript);
   if (text.length === 0) throw new ModelOutputError("rule-based-parser", "empty order text");
   let current = draft;
@@ -865,7 +1098,7 @@ function parseSequence(menu: Menu, draft: OrderDraft, transcript: string): Seque
   for (const chunk of splitComposerChunks(menu, text)) {
     let patch: OrderPatch;
     try {
-      patch = parseDraft(menu, current, chunk);
+      patch = parseDraft(menu, current, chunk, forcedLineId !== undefined ? { forcedLineId } : {});
     } catch (error) {
       if (error instanceof ClarifyError) {
         return { patch: { operations }, clarification: withSummary(error.clarification) };
@@ -917,6 +1150,19 @@ function parseSequence(menu: Menu, draft: OrderDraft, transcript: string): Seque
 export class RuleBasedLanguageModel implements LanguageModel {
   async proposePatch(input: ProposePatchInput): Promise<ProposedPatch> {
     const usage = { inputTokens: 0, outputTokens: 0 };
+    // A short answer such as "the first one" resolves the open line question. The earlier
+    // instruction is replayed against the chosen line.
+    if (input.mode !== "compose" && input.pendingChoice) {
+      const choice = matchPendingChoice(input.pendingChoice.choices, input.transcript);
+      if (choice) {
+        const replayed = parseSequence(input.menu, input.draft, input.pendingChoice.transcript, choice.lineId);
+        return {
+          patch: replayed.patch,
+          usage,
+          ...(replayed.clarification ? { clarification: replayed.clarification } : {}),
+        };
+      }
+    }
     const draft = input.mode === "compose" ? emptyDraft() : input.draft;
     const result = parseSequence(input.menu, draft, input.transcript);
     return {

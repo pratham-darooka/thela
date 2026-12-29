@@ -25,6 +25,8 @@ export type CartView = {
   itemCount: number;
   subtotalMinor: number;
   currency: string;
+  /** Line the guest most recently added, changed, or referenced, when one exists. */
+  focusLineId?: string;
 };
 
 /** Resolve the option groups of an item in menu order. */
@@ -50,7 +52,10 @@ export function emptyCart(currency: string): CartView {
 
 export function buildCartView(
   menu: Menu,
-  draft: { lines: Array<{ id: string; itemId: string; quantity: number; optionIds: string[]; note?: string }> },
+  draft: {
+    lines: Array<{ id: string; itemId: string; quantity: number; optionIds: string[]; note?: string }>;
+    focusLineId?: string;
+  },
 ): CartView {
   let itemCount = 0;
   let subtotalMinor = 0;
@@ -97,5 +102,15 @@ export function buildCartView(
     };
   });
 
-  return { lines, itemCount, subtotalMinor, currency: menu.currency };
+  const focusLineId =
+    draft.focusLineId !== undefined && draft.lines.some((line) => line.id === draft.focusLineId)
+      ? draft.focusLineId
+      : undefined;
+  return {
+    lines,
+    itemCount,
+    subtotalMinor,
+    currency: menu.currency,
+    ...(focusLineId !== undefined ? { focusLineId } : {}),
+  };
 }

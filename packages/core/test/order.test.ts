@@ -7,7 +7,9 @@ import {
   emptyCart,
   emptyDraft,
   formatMoney,
+  matchPendingChoice,
   parseMenu,
+  sameDraftLines,
   type ApplyResult,
   type Menu,
   type OrderDraft,
@@ -267,5 +269,78 @@ describe("buildCartView and money", () => {
 
   it("builds an empty cart", () => {
     expect(emptyCart("INR")).toEqual({ lines: [], itemCount: 0, subtotalMinor: 0, currency: "INR" });
+  });
+});
+
+describe("draft focus and pending choices", () => {
+  it("focuses the line most recently added, changed, or referenced", () => {
+    const added = unwrap(apply(emptyDraft(), addOp("hot-latte", ["large"]), addOp("chocolate-brownie")));
+    expect(added.focusLineId).toBe("line-2");
+    expect(buildCartView(menu, added).focusLineId).toBe("line-2");
+
+    const changedFirst = unwrap(apply(added, { op: "setQuantity", lineId: "line-1", quantity: 2 }));
+    expect(changedFirst.focusLineId).toBe("line-1");
+
+    const both = unwrap(
+      apply(
+        changedFirst,
+        { op: "setOptions", lineId: "line-1", groupId: "milk", optionIds: ["oat"] },
+        { op: "setNote", lineId: "line-2", note: "warm" },
+      ),
+    );
+    expect(both.focusLineId).toBe("line-2");
+  });
+
+  it("repairs focus after removing the focused line", () => {
+    const draft = unwrap(
+      apply(emptyDraft(), addOp("hot-latte"), addOp("chocolate-brownie"), addOp("masala-chai")),
+    );
+    const removedLast = unwrap(apply(draft, { op: "removeLine", lineId: "line-3" }));
+    expect(removedLast.focusLineId).toBe("line-2");
+
+    const removedFirst = unwrap(apply(removedLast, { op: "removeLine", lineId: "line-1" }));
+    expect(removedFirst.focusLineId).toBe("line-2");
+
+    const emptied = unwrap(apply(removedFirst, { op: "removeLine", lineId: "line-2" }));
+    expect(emptied.focusLineId).toBeUndefined();
+    expect(buildCartView(menu, emptied).focusLineId).toBeUndefined();
+  });
+
+  it("keeps focus when a different line is removed and leaves the input draft unchanged", () => {
+    const draft = unwrap(apply(emptyDraft(), addOp("hot-latte"), addOp("chocolate-brownie")));
+    const before = structuredClone(draft);
+    const removed = unwrap(apply(draft, { op: "removeLine", lineId: "line-1" }));
+    expect(removed.focusLineId).toBe("line-2");
+    expect(draft).toEqual(before);
+  });
+
+  it("does not move focus on a failed patch", () => {
+    const draft = unwrap(apply(emptyDraft(), addOp("hot-latte"), addOp("chocolate-brownie")));
+    const failed = apply(draft, { op: "setQuantity", lineId: "line-1", quantity: 2 }, { op: "setQuantity", lineId: "line-9", quantity: 1 });
+    expectError(failed, "UNKNOWN_LINE");
+    expect(draft.focusLineId).toBe("line-2");
+  });
+
+  it("detects whether two drafts show the same lines", () => {
+    const draft = unwrap(apply(emptyDraft(), addOp("hot-latte", ["large"])));
+    const same = unwrap(apply(draft, { op: "setQuantity", lineId: "line-1", quantity: 1 }));
+    const changed = unwrap(apply(draft, { op: "setQuantity", lineId: "line-1", quantity: 2 }));
+    expect(sameDraftLines(draft, same)).toBe(true);
+    expect(sameDraftLines(draft, changed)).toBe(false);
+  });
+
+  it("matches short answers to pending line choices", () => {
+    const choices = [
+      { lineId: "line-1", label: "Flat White with Oat Milk", phrase: "Remove the first one" },
+      { lineId: "line-2", label: "Flat White", phrase: "Remove the second one" },
+    ];
+    expect(matchPendingChoice(choices, "the first one")?.lineId).toBe("line-1");
+    expect(matchPendingChoice(choices, "The second one.")?.lineId).toBe("line-2");
+    expect(matchPendingChoice(choices, "remove the second one")?.lineId).toBe("line-2");
+    expect(matchPendingChoice(choices, "the second flat white")?.lineId).toBe("line-2");
+    expect(matchPendingChoice(choices, "number 1")?.lineId).toBe("line-1");
+    expect(matchPendingChoice(choices, "Flat White with Oat Milk")?.lineId).toBe("line-1");
+    expect(matchPendingChoice(choices, "the third one")).toBeUndefined();
+    expect(matchPendingChoice(choices, "make it two")).toBeUndefined();
   });
 });

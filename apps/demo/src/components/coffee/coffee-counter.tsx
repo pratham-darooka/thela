@@ -24,7 +24,7 @@ import { VoiceMeter } from "@/components/coffee/voice-meter";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { COFFEE_FOLLOW_UPS, COFFEE_PLACEHOLDER, COFFEE_STARTERS } from "@/lib/coffee";
+import { COFFEE_PLACEHOLDER, coffeeSuggestions } from "@/lib/coffee";
 import { createPcmTap, encodePcm16, TARGET_SAMPLE_RATE, type PcmTap } from "@/lib/pcm";
 import {
   readApiError,
@@ -47,6 +47,8 @@ type Prompt = {
   candidates?: TurnClarificationJson["candidates"];
   sourceText?: string;
   partial?: boolean;
+  /** The question came from a spoken utterance, so a candidate answer goes back as an utterance. */
+  fromVoice?: boolean;
 };
 
 type VadState = {
@@ -429,7 +431,13 @@ export function CoffeeCounter({ menu, providers, className }: CoffeeCounterProps
             setAnnouncement(turn.replyText);
           }, CLARIFY_SETTLE_MS);
         } else {
-          setPrompt({ kind, message: turn.replyText, ...(heard !== "" ? { heard } : {}), ...details });
+          setPrompt({
+            kind,
+            message: turn.replyText,
+            ...(heard !== "" ? { heard } : {}),
+            ...(source === "voice" ? { fromVoice: true } : {}),
+            ...details,
+          });
           setNotice(null);
           setAnnouncement(turn.replyText);
         }
@@ -438,6 +446,7 @@ export function CoffeeCounter({ menu, providers, className }: CoffeeCounterProps
         setPrompt(null);
         setAnnouncement(turn.replyText);
         if (turn.status === "cancelled") setNotice("Order cleared. What would you like to order?");
+        else if (turn.status === "unchanged") setNotice("No change. The slip is already up to date.");
         else setNotice(null);
       }
 
@@ -1532,14 +1541,48 @@ export function CoffeeCounter({ menu, providers, className }: CoffeeCounterProps
   }
 
   /**
-   * Resolve a clarification with a tappable candidate. When the unclear words are in the pad,
-   * they are replaced in place. Otherwise the candidate phrase is appended as a new instruction.
+   * Resolve a clarification with a tappable candidate. A spoken question is answered as the next
+   * utterance so the server can resolve its pending choice. For typed orders, the unclear words in
+   * the pad are replaced in place. Otherwise the candidate phrase is appended as a new instruction.
    */
-  function handleCandidate(candidate: { label: string; phrase: string }): void {
-    if (locked) return;
+  async function handleCandidate(candidate: { label: string; phrase: string }): Promise<void> {
+    if (locked || !sessionId) return;
     cancelActiveCapture();
     const phrase = candidate.phrase.trim();
     if (phrase === "") return;
+    if (prompt?.fromVoice && !prompt.partial) {
+      clearLiveTimer();
+      clearClarifyTimer();
+      setPrompt(null);
+      setNotice(null);
+      setAnnouncement(`Selected ${candidate.label}`);
+      busyRef.current = true;
+      setApplying(true);
+      try {
+        const response = await fetch("/api/turn", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ sessionId, text: phrase }),
+        });
+        const data: unknown = await response.json().catch(() => null);
+        if (!response.ok) {
+          setError(readApiError(data));
+          return;
+        }
+        const turn = data as TurnJson;
+        applyTurn(turn, "voice");
+        handleVoiceTurn(turn);
+      } catch {
+        setError("Network error. Check your connection and try again.");
+      } finally {
+        busyRef.current = false;
+        setApplying(false);
+        settlePhase();
+        queueComposeRef.current(textRef.current, false);
+      }
+      textareaRef.current?.focus();
+      return;
+    }
     const current = textRef.current;
     const source = prompt?.sourceText?.trim() ?? "";
     const index = source === "" ? -1 : current.toLowerCase().indexOf(source.toLowerCase());
@@ -1605,7 +1648,7 @@ export function CoffeeCounter({ menu, providers, className }: CoffeeCounterProps
   else if (cart.lines.length > 0) statusText = "Slip in sync. Edit the pad to change it.";
   else statusText = providers.speechInput ? "Say your order, or type it above." : "Type your order. It applies as you go.";
 
-  const suggestions = cart.lines.length > 0 ? COFFEE_FOLLOW_UPS : COFFEE_STARTERS;
+  const suggestions = coffeeSuggestions(cart);
   const micTooltip = !providers.speechInput
     ? "Voice input needs SARVAM_API_KEY"
     : voiceOn
@@ -1780,7 +1823,7 @@ export function CoffeeCounter({ menu, providers, className }: CoffeeCounterProps
                               key={candidate.id}
                               type="button"
                               disabled={locked}
-                              onClick={() => handleCandidate(candidate)}
+                              onClick={() => void handleCandidate(candidate)}
                               className="rounded-[6px] border border-ink-line-strong px-3.5 py-2 text-left text-[13px] leading-tight font-medium text-espresso transition-colors duration-150 hover:border-espresso hover:bg-espresso hover:text-ivory focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass-ink disabled:pointer-events-none disabled:opacity-40"
                             >
                               {candidate.label}

@@ -1,12 +1,26 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { applyPatch, buildCartView, emptyDraft, parseMenu, type Menu } from "@thela/core";
-import { RuleBasedLanguageModel } from "@thela/adapters";
+import {
+  KioskSessionService,
+  applyPatch,
+  buildCartView,
+  emptyDraft,
+  parseMenu,
+  type CartView,
+  type Menu,
+} from "@thela/core";
+import {
+  InMemoryOrderSink,
+  InMemorySessionStore,
+  RuleBasedDecisionModel,
+  RuleBasedLanguageModel,
+} from "@thela/adapters";
 import {
   COFFEE_FOLLOW_UPS,
   COFFEE_STARTERS,
   buildCoffeePhrase,
+  coffeeSuggestions,
   groupsForItem,
   initialSelections,
   selectionsAreValid,
@@ -131,5 +145,113 @@ describe("Thela Coffee menu", () => {
     const cappuccino = await parsePhrase(COFFEE_STARTERS[2]);
     expect(cappuccino.cart.lines[0]?.itemId).toBe("cappuccino");
     expect(cappuccino.cart.lines[0]?.options.map((option) => option.name)).toContain("Extra Shot");
+  });
+});
+
+function makeService(): KioskSessionService {
+  return new KioskSessionService({
+    menus: {
+      get: async (menuId: string) => {
+        if (menuId === menu.id) return menu;
+        throw new Error(`missing ${menuId}`);
+      },
+    },
+    store: new InMemorySessionStore(),
+    decision: new RuleBasedDecisionModel(),
+    language: new RuleBasedLanguageModel(),
+    orders: new InMemoryOrderSink(),
+  });
+}
+
+function cartShape(cart: CartView): unknown {
+  return cart.lines.map((line) => ({
+    itemId: line.itemId,
+    quantity: line.quantity,
+    options: line.options.map((option) => option.id),
+  }));
+}
+
+describe("state-aware coffee suggestions", () => {
+  const emptyCart: CartView = { lines: [], itemCount: 0, subtotalMinor: 0, currency: "INR" };
+
+  it("shows starters on an empty order", () => {
+    expect(coffeeSuggestions(emptyCart)).toEqual([...COFFEE_STARTERS]);
+  });
+
+  it("does not offer Make it two after two flat whites and every shown suggestion changes the cart", async () => {
+    const pad = "Two flat whites with oat milk";
+    const service = makeService();
+    const { sessionId } = await service.start(menu.id);
+    const first = await service.composeText(sessionId, pad);
+    expect(first.status).toBe("applied");
+    expect(first.cart.lines[0]?.quantity).toBe(2);
+    expect(first.cart.subtotalMinor).toBe(62000);
+
+    const suggestions = coffeeSuggestions(first.cart);
+    expect(suggestions).not.toContain("Make it two");
+    expect(suggestions[0]).toBe("Make it four");
+    expect(suggestions).toHaveLength(3);
+
+    for (const suggestion of suggestions) {
+      const check = makeService();
+      const started = await check.start(menu.id);
+      const before = await check.composeText(started.sessionId, pad);
+      const after = await check.composeText(started.sessionId, `${pad}, ${suggestion}`);
+      expect(after.status, suggestion).toBe("applied");
+      expect(cartShape(after.cart), suggestion).not.toEqual(cartShape(before.cart));
+      expect(after.cart.subtotalMinor, suggestion).not.toBe(before.cart.subtotalMinor);
+    }
+  });
+
+  it("offers Make it two for a single flat white and applies it to the focused line", async () => {
+    const pad = "A flat white with regular sugar, and a cold brew with less ice, No sugar in the first";
+    const service = makeService();
+    const { sessionId } = await service.start(menu.id);
+    const first = await service.composeText(sessionId, pad);
+    expect(first.status).toBe("applied");
+    expect(first.cart.focusLineId).toBe("line-1");
+    const suggestions = coffeeSuggestions(first.cart);
+    expect(suggestions[0]).toBe("Make it two");
+
+    const next = await service.composeText(sessionId, `${pad}, ${suggestions[0]}`);
+    expect(next.status).toBe("applied");
+    expect(next.cart.lines.map((line) => `${line.quantity}x ${line.itemId}`)).toEqual([
+      "2x flat-white",
+      "1x cold-brew",
+    ]);
+    expect(next.cart.lines[1]?.options.map((option) => option.name)).toContain("Less Ice");
+  });
+
+  it("keeps every suggestion a real change across quantities and focused lines", async () => {
+    const pads = [
+      "A flat white",
+      "A flat white, Make it two",
+      "A flat white, Make it four",
+      "A cappuccino with an extra shot, and a cold brew with less ice",
+      "A mocha with white chocolate and no sugar",
+      "20 flat whites with oat milk",
+    ];
+    for (const pad of pads) {
+      const service = makeService();
+      const { sessionId } = await service.start(menu.id);
+      const before = await service.composeText(sessionId, pad);
+      expect(before.status, pad).toBe("applied");
+      const suggestions = coffeeSuggestions(before.cart);
+      expect(suggestions.length, pad).toBeGreaterThan(0);
+      const focused = before.cart.lines.find((line) => line.id === before.cart.focusLineId);
+      const quantity = focused?.quantity ?? 0;
+      if (quantity === 2) expect(suggestions, pad).not.toContain("Make it two");
+      if (quantity === 20) expect(suggestions.some((phrase) => phrase.startsWith("Make it")), pad).toBe(false);
+
+      for (const suggestion of suggestions) {
+        const check = makeService();
+        const started = await check.start(menu.id);
+        await check.composeText(started.sessionId, pad);
+        const after = await check.composeText(started.sessionId, `${pad}, ${suggestion}`);
+        expect(after.status, `${pad} + ${suggestion}`).toBe("applied");
+        expect(cartShape(after.cart), `${pad} + ${suggestion}`).not.toEqual(cartShape(before.cart));
+        expect(after.cart.subtotalMinor, `${pad} + ${suggestion}`).not.toBe(before.cart.subtotalMinor);
+      }
+    }
   });
 });

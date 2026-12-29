@@ -179,6 +179,60 @@ describe("LlmLanguageModel", () => {
     expect(user.mode).toBe("compose");
   });
 
+  it("sends focus and pending choice with follow-up rules, and parses an ambiguous line question", async () => {
+    const clarification = {
+      message: "Which Flat White do you mean?",
+      reason: "AMBIGUOUS_LINE",
+      sourceText: "remove the flat white",
+      candidates: [
+        { id: "line-1", label: "Flat White with Oat Milk", phrase: "Remove the first one" },
+        { id: "line-2", label: "Flat White", phrase: "Remove the second one" },
+      ],
+    };
+    const { fetchImpl, calls } = fakeFetch(() =>
+      jsonResponse({ choices: [{ message: { content: JSON.stringify({ operations: [], clarification }) } }] }),
+    );
+    const llm = new LlmLanguageModel({ ...config, fetchImpl });
+    const draft = {
+      lines: [
+        { id: "line-1", itemId: "hot-latte", quantity: 1, optionIds: ["large", "oat"] },
+        { id: "line-2", itemId: "hot-latte", quantity: 1, optionIds: ["large"] },
+      ],
+      nextLineNumber: 3,
+      focusLineId: "line-2",
+    };
+    const pendingChoice = {
+      transcript: "remove the latte",
+      intent: "REMOVE_ITEM" as const,
+      choices: [
+        { lineId: "line-1", label: "Hot Latte with Oat Milk", phrase: "Remove the first one" },
+        { lineId: "line-2", label: "Hot Latte", phrase: "Remove the second one" },
+      ],
+    };
+    const result = await llm.proposePatch({
+      transcript: "the second one",
+      menu: await sampleMenu(),
+      draft,
+      pendingChoice,
+    });
+    expect(result.patch.operations).toEqual([]);
+    expect(result.clarification).toEqual(clarification);
+
+    const body = JSON.parse(String(calls[0]?.init?.body)) as { messages: Array<{ role: string; content: string }> };
+    const system = body.messages[0]?.content ?? "";
+    expect(system).toContain("AMBIGUOUS_LINE");
+    expect(system).toContain("focusLineId");
+    expect(system).toContain("pendingChoice");
+    expect(system).toContain("Make it two");
+    const user = JSON.parse(body.messages[1]?.content ?? "{}") as {
+      draft: { focusLineId?: string };
+      pendingChoice?: { transcript: string; choices: Array<{ lineId: string }> };
+    };
+    expect(user.draft.focusLineId).toBe("line-2");
+    expect(user.pendingChoice?.transcript).toBe("remove the latte");
+    expect(user.pendingChoice?.choices.map((choice) => choice.lineId)).toEqual(["line-1", "line-2"]);
+  });
+
   it("accepts plain JSON and JSON inside surrounding text", async () => {
     for (const content of [
       '{"operations":[{"op":"removeLine","lineId":"line-1"}]}',

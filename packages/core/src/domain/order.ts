@@ -16,10 +16,126 @@ export type OrderLine = {
 export type OrderDraft = {
   lines: OrderLine[];
   nextLineNumber: number;
+  /** Line the guest most recently added, changed, or referenced. */
+  focusLineId?: string;
 };
 
 export function emptyDraft(): OrderDraft {
   return { lines: [], nextLineNumber: 1 };
+}
+
+function draftWith(draft: OrderDraft, lines: OrderLine[], focusLineId?: string): OrderDraft {
+  const next: OrderDraft = { lines, nextLineNumber: draft.nextLineNumber };
+  if (focusLineId !== undefined) next.focusLineId = focusLineId;
+  return next;
+}
+
+/** True when two drafts show the same lines in the same order with the same values. Focus is ignored. */
+export function sameDraftLines(left: OrderDraft, right: OrderDraft): boolean {
+  if (left.lines.length !== right.lines.length) return false;
+  return left.lines.every((line, index) => {
+    const other = right.lines[index];
+    if (!other) return false;
+    return (
+      line.id === other.id &&
+      line.itemId === other.itemId &&
+      line.quantity === other.quantity &&
+      (line.note ?? "") === (other.note ?? "") &&
+      line.optionIds.length === other.optionIds.length &&
+      line.optionIds.every((optionId, optionIndex) => optionId === other.optionIds[optionIndex])
+    );
+  });
+}
+
+export const ORDINAL_WORDS = [
+  "first",
+  "second",
+  "third",
+  "fourth",
+  "fifth",
+  "sixth",
+  "seventh",
+  "eighth",
+  "ninth",
+  "tenth",
+  "eleventh",
+  "twelfth",
+  "thirteenth",
+  "fourteenth",
+  "fifteenth",
+  "sixteenth",
+  "seventeenth",
+  "eighteenth",
+  "nineteenth",
+  "twentieth",
+] as const;
+
+/** English ordinal word for a 1-based position, up to twenty. */
+export function ordinalWord(position: number): string | undefined {
+  return ORDINAL_WORDS[position - 1];
+}
+
+export type PendingChoiceOptionLike = {
+  lineId: string;
+  label: string;
+  phrase: string;
+};
+
+function normalizeChoiceText(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[’‘]/g, "'")
+    .replace(/[^\p{L}\p{M}\p{N}'\s-]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function ordinalValue(token: string): number | undefined {
+  const lower = token.toLowerCase();
+  const wordIndex = ORDINAL_WORDS.indexOf(lower as (typeof ORDINAL_WORDS)[number]);
+  if (wordIndex >= 0) return wordIndex + 1;
+  const numeric = lower.match(/^(\d+)(?:st|nd|rd|th)?$/);
+  if (numeric?.[1]) {
+    const value = Number(numeric[1]);
+    return Number.isInteger(value) && value >= 1 ? value : undefined;
+  }
+  return undefined;
+}
+
+/**
+ * Match a short answer to a pending line choice. Accepts the candidate phrase, the
+ * candidate label, or an ordinal answer such as "the first one", "second", or "item 2".
+ */
+export function matchPendingChoice<T extends PendingChoiceOptionLike>(
+  choices: readonly T[],
+  transcript: string,
+): T | undefined {
+  let text = normalizeChoiceText(transcript).replace(/\s+(?:please|thanks|thank you)$/u, "").trim();
+  if (text.length === 0) return undefined;
+  for (const choice of choices) {
+    if (normalizeChoiceText(choice.phrase) === text) return choice;
+    if (normalizeChoiceText(choice.label) === text) return choice;
+  }
+
+  text = text.replace(/^(?:the|number|option|item|line|choice)\s+/u, "");
+  const patterns = [
+    /^([a-z]+|\d+(?:st|nd|rd|th)?)\s+(?:one|item|line|option|choice|drink)(?:\s+(.*))?$/u,
+    /^([a-z]+|\d+(?:st|nd|rd|th)?)(?:\s+(.*))?$/u,
+  ];
+  for (const pattern of patterns) {
+    const match = text.match(pattern);
+    if (!match) continue;
+    const value = ordinalValue(match[1] ?? "");
+    if (value === undefined) continue;
+    const choice = choices[value - 1];
+    if (!choice) return undefined;
+    const remainder = (match[2] ?? "").trim();
+    if (remainder === "") return choice;
+    const labelTokens = new Set(normalizeChoiceText(choice.label).split(" "));
+    const remainderTokens = remainder.split(" ").filter((token) => token.length > 0);
+    return remainderTokens.every((token) => labelTokens.has(token)) ? choice : undefined;
+  }
+  return undefined;
 }
 
 export type PatchOperation =
@@ -154,7 +270,7 @@ function applyAddLine(
       return fail("INVALID_QUANTITY", `Quantity for "${item.id}" would exceed ${MAX_QUANTITY}`);
     }
     const lines = draft.lines.map((line, index) => (index === existingIndex ? { ...line, quantity } : line));
-    return { ok: true, draft: { ...draft, lines } };
+    return { ok: true, draft: draftWith(draft, lines, existing.id) };
   }
 
   const line: OrderLine = {
@@ -166,7 +282,7 @@ function applyAddLine(
   };
   return {
     ok: true,
-    draft: { lines: [...draft.lines, line], nextLineNumber: draft.nextLineNumber + 1 },
+    draft: { lines: [...draft.lines, line], nextLineNumber: draft.nextLineNumber + 1, focusLineId: line.id },
   };
 }
 
@@ -208,7 +324,7 @@ function applySetOptions(
   const optionIds = normalizeOptionIds(item, groups, selected);
 
   const lines = draft.lines.map((candidate) => (candidate.id === line.id ? { ...candidate, optionIds } : candidate));
-  return { ok: true, draft: { ...draft, lines } };
+  return { ok: true, draft: draftWith(draft, lines, line.id) };
 }
 
 function applySetQuantity(draft: OrderDraft, op: { lineId: string; quantity: number }): ApplyResult {
@@ -220,7 +336,7 @@ function applySetQuantity(draft: OrderDraft, op: { lineId: string; quantity: num
   const lines = draft.lines.map((candidate) =>
     candidate.id === line.id ? { ...candidate, quantity: op.quantity } : candidate,
   );
-  return { ok: true, draft: { ...draft, lines } };
+  return { ok: true, draft: draftWith(draft, lines, line.id) };
 }
 
 function applySetNote(draft: OrderDraft, op: { lineId: string; note: string }): ApplyResult {
@@ -240,13 +356,18 @@ function applySetNote(draft: OrderDraft, op: { lineId: string; note: string }): 
     if (note !== "") next.note = note;
     return next;
   });
-  return { ok: true, draft: { ...draft, lines } };
+  return { ok: true, draft: draftWith(draft, lines, line.id) };
 }
 
 function applyRemoveLine(draft: OrderDraft, op: { lineId: string }): ApplyResult {
-  const exists = draft.lines.some((candidate) => candidate.id === op.lineId);
-  if (!exists) return fail("UNKNOWN_LINE", `Order line "${op.lineId}" does not exist`);
-  return { ok: true, draft: { ...draft, lines: draft.lines.filter((candidate) => candidate.id !== op.lineId) } };
+  const index = draft.lines.findIndex((candidate) => candidate.id === op.lineId);
+  if (index === -1) return fail("UNKNOWN_LINE", `Order line "${op.lineId}" does not exist`);
+  const lines = draft.lines.filter((candidate) => candidate.id !== op.lineId);
+  // Removing the focused line moves focus to its neighbor. Another line keeps focus.
+  let focusLineId = draft.focusLineId;
+  if (focusLineId === op.lineId) focusLineId = lines[index - 1]?.id ?? lines[index]?.id;
+  if (focusLineId !== undefined && !lines.some((line) => line.id === focusLineId)) focusLineId = undefined;
+  return { ok: true, draft: draftWith(draft, lines, focusLineId) };
 }
 
 /** Validate every operation against the menu and return the updated draft. The input draft is not changed. */

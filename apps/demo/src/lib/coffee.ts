@@ -1,4 +1,4 @@
-import type { Menu, MenuItem, OptionGroup } from "@thela/core";
+import type { CartView, Menu, MenuItem, OptionGroup } from "@thela/core";
 
 export type OptionSelections = Record<string, string[]>;
 
@@ -15,6 +15,54 @@ export const COFFEE_FOLLOW_UPS = [
 ] as const;
 
 export const COFFEE_PLACEHOLDER = "A flat white with oat milk, and a cold brew.";
+
+const QUANTITY_WORDS = [
+  "zero",
+  "one",
+  "two",
+  "three",
+  "four",
+  "five",
+  "six",
+  "seven",
+  "eight",
+  "nine",
+  "ten",
+  "eleven",
+  "twelve",
+  "thirteen",
+  "fourteen",
+  "fifteen",
+  "sixteen",
+  "seventeen",
+  "eighteen",
+  "nineteen",
+  "twenty",
+] as const;
+
+const MAX_QUANTITY = 20;
+
+/**
+ * Suggestions that make a real change for the current cart and focused line.
+ * Empty orders get starters. The quantity phrase follows the focused line, so a line that
+ * already has quantity 2 offers "Make it four", not "Make it two".
+ */
+export function coffeeSuggestions(cart: CartView): string[] {
+  if (cart.lines.length === 0) return [...COFFEE_STARTERS];
+  const focused = cart.lines.find((line) => line.id === cart.focusLineId) ?? cart.lines[cart.lines.length - 1];
+  const suggestions: string[] = [];
+  if (focused) {
+    const quantity = focused.quantity;
+    const next = quantity === 1 ? 2 : quantity === 2 ? 4 : quantity < MAX_QUANTITY ? quantity + 1 : undefined;
+    const word = next !== undefined ? QUANTITY_WORDS[next] : undefined;
+    if (word) suggestions.push(`Make it ${word}`);
+  }
+  for (const phrase of COFFEE_FOLLOW_UPS) {
+    if (phrase === "Make it two") continue;
+    suggestions.push(phrase);
+  }
+  return suggestions;
+}
 
 /** Option groups for one drink, in menu order. */
 export function groupsForItem(menu: Menu, item: MenuItem): OptionGroup[] {

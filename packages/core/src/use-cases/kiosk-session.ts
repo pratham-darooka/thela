@@ -4,6 +4,8 @@ import type { Menu } from "../domain/menu";
 import {
   applyPatch,
   emptyDraft,
+  matchPendingChoice,
+  sameDraftLines,
   type OrderDraft,
   type OrderPatch,
   type PatchError,
@@ -32,6 +34,7 @@ import type {
   MenuCatalog,
   OrderSink,
   PatchMode,
+  PendingChoice,
   ProposedClarification,
   ProposedPatch,
   SessionStore,
@@ -70,6 +73,10 @@ const PARSE_RETRY_REPLY = "Sorry, I did not catch that. Can you say it again?";
 const COMPOSE_RETRY_REPLY = "I could not read that as an order yet. Check the menu or rephrase it.";
 const COMPOSE_TOO_LONG_REPLY = `That order text is too long. Keep it under ${MAX_ORDER_TEXT_LENGTH} characters.`;
 const CANCEL_REPLY = "Order cleared. What would you like to order?";
+
+function noChangeReply(subtotalMinor: number, currency: string): string {
+  return `No change. Your total is ${formatMoney(subtotalMinor, currency)}.`;
+}
 
 const PATCH_ERROR_REPLIES: Record<PatchErrorCode, string> = {
   UNKNOWN_ITEM: "Sorry, I could not find that item on the menu.",
@@ -112,11 +119,13 @@ type FinishInput = {
   usage: TokenUsage;
   warnings: string[];
   clarification?: TurnResult["clarification"];
+  pendingChoice?: PendingChoice;
 };
 
 type ProposalOutcome =
   | { kind: "clarify"; proposed: ProposedPatch; clarification: ProposedClarification; usage: TokenUsage }
   | { kind: "applied"; proposed: ProposedPatch; draft: OrderDraft; usage: TokenUsage }
+  | { kind: "unchanged"; proposed: ProposedPatch; draft: OrderDraft; usage: TokenUsage }
   | { kind: "error"; error: PatchError; usage: TokenUsage; clarification?: ProposedClarification };
 
 function now(): number {
@@ -157,6 +166,25 @@ function toTurnClarification(
 
 function feedbackFor(error: PatchError): string {
   return `The previous patch was rejected with ${error.code}: ${error.message}. Return a corrected patch for the same request. Use only ids from the menu and from the current draft.`;
+}
+
+/** Keep a pending line question only when the clarification offers real line choices. */
+function pendingFromClarification(
+  clarification: ProposedClarification,
+  transcript: string,
+  intent: Intent,
+): PendingChoice | undefined {
+  const candidates = clarification.candidates ?? [];
+  if (clarification.reason !== "AMBIGUOUS_LINE" || candidates.length === 0) return undefined;
+  return {
+    transcript: clarification.sourceText ?? transcript,
+    intent,
+    choices: candidates.map((candidate) => ({
+      lineId: candidate.id,
+      label: candidate.label,
+      phrase: candidate.phrase,
+    })),
+  };
 }
 
 /**
@@ -247,13 +275,28 @@ export class KioskSessionService implements KioskSession {
     });
     if (transcript.length === 0 || transcript.length > MAX_TEXT_LENGTH) return unchanged();
 
-    const answer = await this.deps.decision.choose(transcript, INTENT_QUESTION);
-    const intent: Intent = isIntent(answer.choice) ? answer.choice : "OTHER";
+    const pendingChoice =
+      session.pendingChoice && matchPendingChoice(session.pendingChoice.choices, transcript)
+        ? session.pendingChoice
+        : undefined;
+    let intent: Intent;
+    if (pendingChoice) {
+      intent = pendingChoice.intent;
+    } else {
+      const answer = await this.deps.decision.choose(transcript, INTENT_QUESTION);
+      intent = isIntent(answer.choice) ? answer.choice : "OTHER";
+    }
     if (intent !== "ADD_ITEM" && intent !== "MODIFY_ITEM" && intent !== "REMOVE_ITEM") return unchanged();
 
     let outcome: ProposalOutcome;
     try {
-      outcome = await this.proposeOutcome({ transcript, menu, draft: session.draft, mode: "utterance" });
+      outcome = await this.proposeOutcome({
+        transcript,
+        menu,
+        draft: session.draft,
+        mode: "utterance",
+        ...(pendingChoice ? { pendingChoice } : {}),
+      });
     } catch (error) {
       if (error instanceof ModelOutputError) return unchanged();
       throw error;
@@ -362,6 +405,23 @@ export class KioskSessionService implements KioskSession {
       });
     }
 
+    if (outcome.kind === "unchanged") {
+      const cart = buildCartView(menu, outcome.draft);
+      return this.finish({
+        session,
+        menu,
+        transcript,
+        intent: "ADD_ITEM",
+        status: "unchanged",
+        replyText: noChangeReply(cart.subtotalMinor, cart.currency),
+        draft: outcome.draft,
+        persist: true,
+        timings: { ...timings, parse: parseMs },
+        usage: outcome.usage,
+        warnings: [],
+      });
+    }
+
     const cart = buildCartView(menu, outcome.draft);
     if (outcome.proposed.clarification) {
       return this.finish({
@@ -377,6 +437,23 @@ export class KioskSessionService implements KioskSession {
         usage: outcome.usage,
         warnings: [],
         clarification: toTurnClarification(outcome.proposed.clarification, true),
+      });
+    }
+
+    // The pad is rebuilt from empty, so compare the result with the draft it replaces.
+    if (sameDraftLines(session.draft, outcome.draft)) {
+      return this.finish({
+        session,
+        menu,
+        transcript,
+        intent: "ADD_ITEM",
+        status: "unchanged",
+        replyText: noChangeReply(cart.subtotalMinor, cart.currency),
+        draft: outcome.draft,
+        persist: true,
+        timings: { ...timings, parse: parseMs },
+        usage: outcome.usage,
+        warnings: [],
       });
     }
 
@@ -457,8 +534,9 @@ export class KioskSessionService implements KioskSession {
     menu: Menu;
     draft: OrderDraft;
     mode: PatchMode;
+    pendingChoice?: PendingChoice;
   }): Promise<ProposalOutcome> {
-    const { transcript, menu, draft, mode } = input;
+    const { transcript, menu, draft, mode, pendingChoice } = input;
     let usage: TokenUsage = ZERO_USAGE;
     let feedback: string | undefined;
     let pendingClarification: ProposedClarification | undefined;
@@ -471,6 +549,7 @@ export class KioskSessionService implements KioskSession {
         draft,
         mode,
         ...(feedback ? { feedback } : {}),
+        ...(pendingChoice ? { pendingChoice } : {}),
       });
       usage = addUsage(usage, proposed.usage);
       if (proposed.clarification) pendingClarification = proposed.clarification;
@@ -488,8 +567,9 @@ export class KioskSessionService implements KioskSession {
 
       const applied = applyPatch(menu, draft, proposed.patch);
       if (applied.ok) {
+        const unchanged = !pendingClarification && sameDraftLines(draft, applied.draft);
         return {
-          kind: "applied",
+          kind: unchanged ? "unchanged" : "applied",
           proposed: {
             patch: proposed.patch,
             usage,
@@ -515,11 +595,24 @@ export class KioskSessionService implements KioskSession {
   }): Promise<TurnResult> {
     const { session, menu, transcript } = input;
 
-    const decisionStart = now();
-    const answer = await this.deps.decision.choose(transcript, INTENT_QUESTION);
-    const timings: PendingTimings = { ...input.timings, decision: now() - decisionStart };
-    const usage = addUsage(ZERO_USAGE, answer.usage);
-    const intent: Intent = isIntent(answer.choice) ? answer.choice : "OTHER";
+    // A short answer such as "the first one" resolves the open line question without the router.
+    const sessionPending = session.pendingChoice;
+    const pendingAnswer = sessionPending ? matchPendingChoice(sessionPending.choices, transcript) : undefined;
+    let intent: Intent;
+    let usage: TokenUsage;
+    let timings: PendingTimings;
+    if (sessionPending && pendingAnswer) {
+      intent = sessionPending.intent;
+      usage = ZERO_USAGE;
+      timings = { ...input.timings, decision: 0 };
+    } else {
+      const decisionStart = now();
+      const answer = await this.deps.decision.choose(transcript, INTENT_QUESTION);
+      timings = { ...input.timings, decision: now() - decisionStart };
+      usage = addUsage(ZERO_USAGE, answer.usage);
+      intent = isIntent(answer.choice) ? answer.choice : "OTHER";
+    }
+    const pendingChoice = sessionPending && pendingAnswer ? sessionPending : undefined;
 
     if (intent === "CONFIRM_ORDER") {
       const cart = buildCartView(menu, session.draft);
@@ -564,7 +657,13 @@ export class KioskSessionService implements KioskSession {
     const parseStart = now();
     let outcome: ProposalOutcome;
     try {
-      outcome = await this.proposeOutcome({ transcript, menu, draft: session.draft, mode: "utterance" });
+      outcome = await this.proposeOutcome({
+        transcript,
+        menu,
+        draft: session.draft,
+        mode: "utterance",
+        ...(pendingChoice ? { pendingChoice } : {}),
+      });
     } catch (error) {
       if (error instanceof ModelOutputError) {
         return this.finish({
@@ -595,7 +694,7 @@ export class KioskSessionService implements KioskSession {
         status: "clarified",
         replyText: PATCH_ERROR_REPLIES[outcome.error.code],
         draft: session.draft,
-        persist: false,
+        persist: session.pendingChoice !== undefined,
         timings: { ...timings, parse: parseMs },
         usage: totalUsage,
         warnings: [],
@@ -606,6 +705,11 @@ export class KioskSessionService implements KioskSession {
     }
 
     if (outcome.kind === "clarify") {
+      const pending = pendingFromClarification(
+        outcome.clarification,
+        pendingChoice?.transcript ?? transcript,
+        pendingChoice?.intent ?? intent,
+      );
       return this.finish({
         session,
         menu,
@@ -614,16 +718,40 @@ export class KioskSessionService implements KioskSession {
         status: "clarified",
         replyText: outcome.clarification.message,
         draft: session.draft,
-        persist: false,
+        // Store a line question so a short answer can resolve it, and clear a stale one otherwise.
+        persist: pending !== undefined || session.pendingChoice !== undefined,
         timings: { ...timings, parse: parseMs },
         usage: totalUsage,
         warnings: [],
         clarification: toTurnClarification(outcome.clarification, false),
+        ...(pending ? { pendingChoice: pending } : {}),
+      });
+    }
+
+    if (outcome.kind === "unchanged") {
+      const unchangedCart = buildCartView(menu, outcome.draft);
+      return this.finish({
+        session,
+        menu,
+        transcript,
+        intent,
+        status: "unchanged",
+        replyText: noChangeReply(unchangedCart.subtotalMinor, unchangedCart.currency),
+        draft: outcome.draft,
+        persist: true,
+        timings: { ...timings, parse: parseMs },
+        usage: totalUsage,
+        warnings: [],
       });
     }
 
     const cart = buildCartView(menu, outcome.draft);
     if (outcome.proposed.clarification) {
+      const pending = pendingFromClarification(
+        outcome.proposed.clarification,
+        pendingChoice?.transcript ?? transcript,
+        pendingChoice?.intent ?? intent,
+      );
       return this.finish({
         session,
         menu,
@@ -637,6 +765,7 @@ export class KioskSessionService implements KioskSession {
         usage: totalUsage,
         warnings: [],
         clarification: toTurnClarification(outcome.proposed.clarification, true),
+        ...(pending ? { pendingChoice: pending } : {}),
       });
     }
 
@@ -719,7 +848,9 @@ export class KioskSessionService implements KioskSession {
 
   private async finish(input: FinishInput): Promise<TurnResult> {
     if (input.persist) {
-      await this.deps.store.save({ ...input.session, draft: input.draft });
+      const next: StoredSession = { id: input.session.id, menuId: input.session.menuId, draft: input.draft };
+      if (input.pendingChoice) next.pendingChoice = input.pendingChoice;
+      await this.deps.store.save(next);
     }
 
     const warnings = [...input.warnings];

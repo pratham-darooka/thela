@@ -25,7 +25,7 @@ export type TokenUsage = {
   outputTokens: number;
 };
 
-export type TurnStatus = "applied" | "clarified" | "confirmed" | "cancelled" | "other";
+export type TurnStatus = "applied" | "unchanged" | "clarified" | "confirmed" | "cancelled" | "other";
 
 export type TurnTimings = {
   speechToText: number;

@@ -26,8 +26,11 @@ const MODIFY_PATTERNS: RegExp[] = [
   /\b(make (it|that|them)|change|switch|swap|turn (it|that) into|instead)\b/,
   /\b(extra|add (a|an|one|another)? ?(extra )?(shot|syrup|cream))\b/,
   /\banother\b/,
+  /\b(one more|again)\b/,
   /\b(more|less) (milk|ice|sugar|sweet|strong|hot|cold)\b/,
+  /\b(no|less|light|extra|regular) (ice|sugar|sweet|milk|shot)\b/,
   /\b(oat|almond|whole) milk\b/,
+  /\b(?:the\s+)?(first|second|third|fourth|fifth)\s+(?:one|item|line|drink)\b/,
 ];
 
 const ADD_PATTERNS: RegExp[] = [

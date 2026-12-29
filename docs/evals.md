@@ -33,25 +33,25 @@ thela evals (local mode, menu mocha-house)
 Cases passed: 14/14
 Cart exact match rate: 100.0%
 Clarification rate: 10.0% (3/30 turns)
-Latency p50: 1 ms, p95: 2 ms
+Latency p50: 1 ms, p95: 3 ms
 Tokens: 0 input, 0 output
 
 thela evals (local mode, menu sadak-chaap)
 Cases passed: 12/12
 Cart exact match rate: 100.0%
 Clarification rate: 12.5% (4/32 turns)
-Latency p50: 5 ms, p95: 11 ms
+Latency p50: 7 ms, p95: 16 ms
 Tokens: 0 input, 0 output
 
 thela evals (local mode, menu thela-coffee)
-Cases passed: 8/8
+Cases passed: 12/12
 Cart exact match rate: 100.0%
-Clarification rate: 7.7% (1/13 turns)
-Latency p50: 1 ms, p95: 102 ms
+Clarification rate: 8.0% (2/25 turns)
+Latency p50: 1 ms, p95: 2 ms
 Tokens: 0 input, 0 output
 ```
 
-Local latency depends on the machine. Clarified turns are expected in eight places: vague speech, two ambiguous short names and one ambiguous cola in Sadak Chaap, two unresolved items in Mocha House, the unknown drink in Thela Coffee, one ambiguous coffee request, and the sold-out item. The first Thela Coffee turn includes one-time menu work in this sample, which raises its p95.
+Local latency depends on the machine. Clarified turns are expected in nine places: vague speech, an ambiguous coffee request, and an unknown item in Mocha House; a sold-out item, an ambiguous short name, an ambiguous cola, and an unknown drink in Sadak Chaap; and an unknown drink and an ambiguous flat white line in Thela Coffee.
 
 ## Add a case
 

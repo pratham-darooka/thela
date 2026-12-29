@@ -2,7 +2,7 @@ import type { CartLineView } from "../domain/cart";
 import type { Menu } from "../domain/menu";
 import type { MenuImportImage as MenuImageInput } from "../domain/menu-import";
 import type { OrderDraft, OrderPatch } from "../domain/order";
-import type { AudioInput, TokenUsage } from "./inbound";
+import type { AudioInput, Intent, TokenUsage } from "./inbound";
 
 export type TranscriptResult = {
   text: string;
@@ -83,10 +83,33 @@ export type ProposePatchInput = {
   mode?: PatchMode;
   /** Why the previous attempt was rejected. The model uses it to return a corrected patch. */
   feedback?: string;
+  /**
+   * A question about which order line the guest means. Passed only when the current
+   * transcript answers that question, so the parser can apply the earlier request to the choice.
+   */
+  pendingChoice?: PendingChoice;
+};
+
+export type PendingChoiceOption = {
+  /** Id of an existing line in the draft. */
+  lineId: string;
+  /** Short label shown on the choice chip. */
+  label: string;
+  /** Complete instruction that selects this line. */
+  phrase: string;
+};
+
+export type PendingChoice = {
+  /** The instruction that needs a line choice, such as "remove the flat white". */
+  transcript: string;
+  /** Intent of the pending instruction. */
+  intent: Intent;
+  choices: PendingChoiceOption[];
 };
 
 export type ClarificationReason =
   | "AMBIGUOUS_ITEM"
+  | "AMBIGUOUS_LINE"
   | "UNKNOWN_ITEM"
   | "AMBIGUOUS_OPTION"
   | "INVALID_OPTIONS"
@@ -184,6 +207,8 @@ export type StoredSession = {
   id: string;
   menuId: string;
   draft: OrderDraft;
+  /** Open question about which line the guest means. Only an utterance answer resolves it. */
+  pendingChoice?: PendingChoice;
 };
 
 /** Outbound port. Stores the draft order for each session. */

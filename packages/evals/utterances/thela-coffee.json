@@ -212,6 +212,202 @@
           }
         }
       ]
+    },
+    {
+      "id": "flat-white-make-it-two",
+      "description": "A follow-up sets the focused line to two without adding another drink.",
+      "turns": [
+        {
+          "say": "A flat white",
+          "status": "applied",
+          "intent": "ADD_ITEM",
+          "cart": [
+            {
+              "itemId": "flat-white",
+              "quantity": 1,
+              "optionIds": ["size-8oz", "milk-whole", "sweet-none"]
+            }
+          ],
+          "subtotalMinor": 26000
+        },
+        {
+          "say": "Make it two",
+          "status": "applied",
+          "intent": "MODIFY_ITEM",
+          "cart": [
+            {
+              "itemId": "flat-white",
+              "quantity": 2,
+              "optionIds": ["size-8oz", "milk-whole", "sweet-none"]
+            }
+          ],
+          "subtotalMinor": 52000
+        }
+      ]
+    },
+    {
+      "id": "follow-up-focus-and-ordinals",
+      "description": "No sugar in the first changes only that line, and remove it then removes the focused line.",
+      "turns": [
+        {
+          "say": "A flat white with regular sugar and a cold brew with less ice",
+          "status": "applied",
+          "intent": "ADD_ITEM",
+          "cart": [
+            {
+              "itemId": "flat-white",
+              "quantity": 1,
+              "optionIds": ["size-8oz", "milk-whole", "sweet-regular"]
+            },
+            {
+              "itemId": "cold-brew",
+              "quantity": 1,
+              "optionIds": ["size-300ml", "ice-less", "cold-milk-none", "sweet-none"]
+            }
+          ],
+          "subtotalMinor": 53000
+        },
+        {
+          "say": "No sugar in the first",
+          "status": "applied",
+          "intent": "MODIFY_ITEM",
+          "cart": [
+            {
+              "itemId": "flat-white",
+              "quantity": 1,
+              "optionIds": ["size-8oz", "milk-whole", "sweet-none"]
+            },
+            {
+              "itemId": "cold-brew",
+              "quantity": 1,
+              "optionIds": ["size-300ml", "ice-less", "cold-milk-none", "sweet-none"]
+            }
+          ],
+          "subtotalMinor": 53000
+        },
+        {
+          "say": "Remove it",
+          "status": "applied",
+          "intent": "REMOVE_ITEM",
+          "cart": [
+            {
+              "itemId": "cold-brew",
+              "quantity": 1,
+              "optionIds": ["size-300ml", "ice-less", "cold-milk-none", "sweet-none"]
+            }
+          ],
+          "subtotalMinor": 27000
+        }
+      ]
+    },
+    {
+      "id": "ambiguous-flat-white-lines",
+      "description": "Removing a flat white with two lines asks which line, then the short answer resolves it.",
+      "turns": [
+        {
+          "say": "A flat white with oat milk and a flat white with whole milk",
+          "status": "applied",
+          "intent": "ADD_ITEM",
+          "cart": [
+            {
+              "itemId": "flat-white",
+              "quantity": 1,
+              "optionIds": ["size-8oz", "milk-oat", "sweet-none"]
+            },
+            {
+              "itemId": "flat-white",
+              "quantity": 1,
+              "optionIds": ["size-8oz", "milk-whole", "sweet-none"]
+            }
+          ],
+          "subtotalMinor": 57000
+        },
+        {
+          "say": "Remove the flat white",
+          "status": "clarified",
+          "intent": "REMOVE_ITEM",
+          "cart": [
+            {
+              "itemId": "flat-white",
+              "quantity": 1,
+              "optionIds": ["size-8oz", "milk-oat", "sweet-none"]
+            },
+            {
+              "itemId": "flat-white",
+              "quantity": 1,
+              "optionIds": ["size-8oz", "milk-whole", "sweet-none"]
+            }
+          ],
+          "subtotalMinor": 57000,
+          "clarification": {
+            "reason": "AMBIGUOUS_LINE",
+            "sourceText": "remove the flat white",
+            "candidateItemIds": ["line-1", "line-2"],
+            "partial": false
+          }
+        },
+        {
+          "say": "the first one",
+          "status": "applied",
+          "intent": "REMOVE_ITEM",
+          "cart": [
+            {
+              "itemId": "flat-white",
+              "quantity": 1,
+              "optionIds": ["size-8oz", "milk-whole", "sweet-none"]
+            }
+          ],
+          "subtotalMinor": 26000
+        }
+      ],
+      "confirm": {
+        "totalMinor": 26000
+      }
+    },
+    {
+      "id": "make-it-two-no-change",
+      "description": "Make it two on a line that already has quantity 2 reports no change.",
+      "turns": [
+        {
+          "say": "A flat white",
+          "status": "applied",
+          "intent": "ADD_ITEM",
+          "cart": [
+            {
+              "itemId": "flat-white",
+              "quantity": 1,
+              "optionIds": ["size-8oz", "milk-whole", "sweet-none"]
+            }
+          ],
+          "subtotalMinor": 26000
+        },
+        {
+          "say": "Make it two",
+          "status": "applied",
+          "intent": "MODIFY_ITEM",
+          "cart": [
+            {
+              "itemId": "flat-white",
+              "quantity": 2,
+              "optionIds": ["size-8oz", "milk-whole", "sweet-none"]
+            }
+          ],
+          "subtotalMinor": 52000
+        },
+        {
+          "say": "Make it two",
+          "status": "unchanged",
+          "intent": "MODIFY_ITEM",
+          "cart": [
+            {
+              "itemId": "flat-white",
+              "quantity": 2,
+              "optionIds": ["size-8oz", "milk-whole", "sweet-none"]
+            }
+          ],
+          "subtotalMinor": 52000
+        }
+      ]
     }
   ]
 }

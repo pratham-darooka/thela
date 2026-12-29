@@ -250,6 +250,7 @@ describe("KioskSessionService.submitText", () => {
       ],
     });
     expect(store.sessions.get(sessionId)?.draft.lines).toEqual([]);
+    expect(store.sessions.get(sessionId)?.pendingChoice).toBeUndefined();
   });
 
   it("applies the clear part of a request and asks about the rest", async () => {
@@ -410,6 +411,7 @@ describe("KioskSessionService.previewText", () => {
         itemCount: 2,
         subtotalMinor: 46000,
         currency: "INR",
+        focusLineId: "line-2",
       },
     });
     expect(store.sessions.get(sessionId)).toEqual(before);
@@ -635,6 +637,149 @@ describe("KioskSessionService.composeText", () => {
     await expect(ok.service.composeText("missing", "a latte")).rejects.toBeInstanceOf(SessionNotFoundError);
   });
 });
+
+describe("KioskSessionService focus, no-change turns, and pending line choices", () => {
+  const ADD_ICED: OrderPatch = { operations: [{ op: "addLine", itemId: "iced-latte", quantity: 1, optionIds: [] }] };
+  const LINE_QUESTION = {
+    message: "Which latte do you mean?",
+    reason: "AMBIGUOUS_LINE" as const,
+    sourceText: "remove the latte",
+    candidates: [
+      { id: "line-1", label: "Hot Latte", phrase: "Remove the first one" },
+      { id: "line-2", label: "Iced Latte", phrase: "Remove the second one" },
+    ],
+  };
+
+  it("exposes the focused line in the cart and reports a no-op as unchanged", async () => {
+    const { service, sessionId, store } = await setup({
+      intents: ["ADD_ITEM", "MODIFY_ITEM"],
+      patches: [ADD_LATTE, { operations: [{ op: "setQuantity", lineId: "line-1", quantity: 1 }] }],
+    });
+    const added = await service.submitText(sessionId, "a latte");
+    expect(added.status).toBe("applied");
+    expect(added.cart.focusLineId).toBe("line-1");
+
+    const unchanged = await service.submitText(sessionId, "make it one");
+    expect(unchanged.status).toBe("unchanged");
+    expect(unchanged.replyText).toBe("No change. Your total is ₹280.");
+    expect(unchanged.replyText).not.toContain("Order updated");
+    expect(unchanged.cart.focusLineId).toBe("line-1");
+    expect(unchanged.cart.lines[0]?.quantity).toBe(1);
+    expect(store.sessions.get(sessionId)?.draft.focusLineId).toBe("line-1");
+  });
+
+  it("reports a compose no-op as unchanged instead of order updated", async () => {
+    const { service, sessionId } = await setup({
+      patches: [
+        { patch: TWO_LATTES, usage: { inputTokens: 1, outputTokens: 1 } },
+        { patch: TWO_LATTES, usage: { inputTokens: 1, outputTokens: 1 } },
+      ],
+    });
+    const first = await service.composeText(sessionId, "two lattes");
+    expect(first.status).toBe("applied");
+    const second = await service.composeText(sessionId, "two lattes");
+    expect(second.status).toBe("unchanged");
+    expect(second.replyText).toBe("No change. Your total is ₹560.");
+    expect(second.cart.subtotalMinor).toBe(56000);
+  });
+
+  it("stores a pending line question and resolves a short answer without the router", async () => {
+    const { service, sessionId, store, decision, language } = await setup({
+      intents: ["ADD_ITEM", "ADD_ITEM", "REMOVE_ITEM"],
+      patches: [
+        ADD_LATTE,
+        ADD_ICED,
+        { patch: { operations: [] }, clarification: LINE_QUESTION, usage: { inputTokens: 10, outputTokens: 4 } },
+        { operations: [{ op: "removeLine", lineId: "line-1" }] },
+      ],
+    });
+    await service.submitText(sessionId, "a latte");
+    await service.submitText(sessionId, "an iced latte");
+    const asked = await service.submitText(sessionId, "remove the latte");
+    expect(asked.status).toBe("clarified");
+    expect(asked.clarification?.reason).toBe("AMBIGUOUS_LINE");
+    expect(asked.clarification?.candidates).toEqual(LINE_QUESTION.candidates);
+    expect(asked.cart.lines.map((line) => line.itemId)).toEqual(["hot-latte", "iced-latte"]);
+    expect(asked.cart.focusLineId).toBe("line-2");
+    expect(store.sessions.get(sessionId)?.pendingChoice).toEqual({
+      transcript: "remove the latte",
+      intent: "REMOVE_ITEM",
+      choices: [
+        { lineId: "line-1", label: "Hot Latte", phrase: "Remove the first one" },
+        { lineId: "line-2", label: "Iced Latte", phrase: "Remove the second one" },
+      ],
+    });
+
+    // The decision fake has no queued answer for the short reply: resolving must skip the router.
+    const answered = await service.submitText(sessionId, "the first one");
+    expect(answered.status).toBe("applied");
+    expect(answered.intent).toBe("REMOVE_ITEM");
+    expect(answered.cart.lines.map((line) => line.itemId)).toEqual(["iced-latte"]);
+    expect(answered.cart.focusLineId).toBe("line-2");
+    expect(decision.calls).toHaveLength(3);
+    const replay = language.calls[language.calls.length - 1];
+    expect(replay?.transcript).toBe("the first one");
+    expect(replay?.draft.focusLineId).toBe("line-2");
+    expect(replay?.pendingChoice?.transcript).toBe("remove the latte");
+    expect(replay?.pendingChoice?.choices).toHaveLength(2);
+    expect(store.sessions.get(sessionId)?.pendingChoice).toBeUndefined();
+    expect(store.sessions.get(sessionId)?.draft.lines.map((line) => line.itemId)).toEqual(["iced-latte"]);
+  });
+
+  it("never moves focus or pending choice during a preview", async () => {
+    const { service, sessionId, store, decision } = await setup({
+      intents: ["ADD_ITEM", "ADD_ITEM", "REMOVE_ITEM"],
+      patches: [
+        ADD_LATTE,
+        ADD_ICED,
+        { patch: { operations: [] }, clarification: LINE_QUESTION, usage: { inputTokens: 10, outputTokens: 4 } },
+        { operations: [{ op: "removeLine", lineId: "line-1" }] },
+        { operations: [{ op: "removeLine", lineId: "line-1" }] },
+      ],
+    });
+    await service.submitText(sessionId, "a latte");
+    await service.submitText(sessionId, "an iced latte");
+    await service.submitText(sessionId, "remove the latte");
+    const before = structuredClone(store.sessions.get(sessionId));
+    const decisionsBefore = decision.calls.length;
+
+    const preview = await service.previewText(sessionId, "the first one");
+    expect(preview.applied).toBe(true);
+    expect(preview.cart.lines.map((line) => line.itemId)).toEqual(["iced-latte"]);
+    expect(preview.cart.focusLineId).toBe("line-2");
+    expect(store.sessions.get(sessionId)).toEqual(before);
+    expect(decision.calls).toHaveLength(decisionsBefore);
+
+    const answered = await service.submitText(sessionId, "the first one");
+    expect(answered.status).toBe("applied");
+    expect(store.sessions.get(sessionId)?.pendingChoice).toBeUndefined();
+  });
+
+  it("clears a stale pending choice when a later request resolves another way", async () => {
+    const { service, sessionId, store } = await setup({
+      intents: ["ADD_ITEM", "ADD_ITEM", "REMOVE_ITEM", "MODIFY_ITEM"],
+      patches: [
+        ADD_LATTE,
+        ADD_ICED,
+        { patch: { operations: [] }, clarification: LINE_QUESTION, usage: { inputTokens: 10, outputTokens: 4 } },
+        { operations: [{ op: "setQuantity", lineId: "line-2", quantity: 2 }] },
+      ],
+    });
+    await service.submitText(sessionId, "a latte");
+    await service.submitText(sessionId, "an iced latte");
+    await service.submitText(sessionId, "remove the latte");
+    expect(store.sessions.get(sessionId)?.pendingChoice).toBeDefined();
+
+    const changed = await service.submitText(sessionId, "make it two");
+    expect(changed.status).toBe("applied");
+    expect(changed.cart.lines[1]?.quantity).toBe(2);
+    expect(store.sessions.get(sessionId)?.pendingChoice).toBeUndefined();
+  });
+});
+
+const TWO_LATTES: OrderPatch = {
+  operations: [{ op: "addLine", itemId: "hot-latte", quantity: 2, optionIds: [] }],
+};
 
 describe("reply speech", () => {
   it("attaches speech audio to a reply", async () => {

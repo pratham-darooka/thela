@@ -59,7 +59,17 @@ flowchart LR
 
 ### Clarifications
 
-`TurnResult.clarification` carries a structured question: `reason`, optional `sourceText`, and `candidates` (each with a real id, a label, and a phrase). Reasons are `AMBIGUOUS_ITEM`, `UNKNOWN_ITEM`, `AMBIGUOUS_OPTION`, `INVALID_OPTIONS`, `PARTIAL_ORDER`, and `OTHER`. The local parser and the LLM parser both return clarifications through `ProposedClarification`.
+`TurnResult.clarification` carries a structured question: `reason`, optional `sourceText`, and `candidates` (each with a real id, a label, and a phrase). Reasons are `AMBIGUOUS_ITEM`, `AMBIGUOUS_LINE`, `UNKNOWN_ITEM`, `AMBIGUOUS_OPTION`, `INVALID_OPTIONS`, `PARTIAL_ORDER`, and `OTHER`. The local parser and the LLM parser both return clarifications through `ProposedClarification`.
+
+### Focus, line references, and no-change turns
+
+- `OrderDraft.focusLineId` names the line most recently added, changed, or referenced. `applyPatch` sets it to the last affected line, repairs it to a neighbor when the focused line is removed, and clears it on cancel, confirm, or a new session. `CartView.focusLineId` exposes the resolved focus.
+- Follow-ups resolve against the draft. `it`, `that`, and `the last one` mean the focused line, or the last line only when no focus exists. `the first one`, `the second one`, and other ordinals mean the 1-based line in display order. An explicit item name with several matching lines returns `AMBIGUOUS_LINE`; candidate ids are line ids and candidate phrases are complete instructions such as `Remove the first one`.
+- `KioskSessionService` stores an `AMBIGUOUS_LINE` question as `pendingChoice` on the session. The next utterance, such as `the first one`, a candidate label, or a candidate phrase, skips the intent router and passes the pending choice to the parser. The parser replays the earlier instruction against the chosen line. `previewText` never saves the draft, focus, or pending choice. Compose candidate taps replace the unclear chunk in the pad and rebuild the order from text.
+- Compose mode still rebuilds the draft from empty and recomputes focus from the sequential phrases. Removing words removes lines, and focus comes only from the visible pad text.
+- Both `RuleBasedLanguageModel` and `LlmLanguageModel` receive the focused draft and any pending choice and follow the same rules. `another`, `one more`, and `again` copy the target line's item, options, and note. `Make it two` sets the target line's quantity. Ordinal words in `the second one` are line references, not another commands.
+- A valid patch whose resulting lines equal the previous lines returns status `unchanged`. In utterance mode this compares against the stored draft. In compose mode it compares the rebuilt draft with the draft it replaces. The reply states no change and never `Order updated`.
+- The demo computes suggestions with `coffeeSuggestions(cart)`. Empty carts get starters. Non-empty carts get a quantity phrase for the focused line plus coffee follow-ups that add an item. A line that already has quantity 2 offers `Make it four`, never `Make it two`. Every shown suggestion applies a real change.
 
 ## The order pad (compose mode)
 
