@@ -24,7 +24,12 @@ import { VoiceMeter } from "@/components/coffee/voice-meter";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { COFFEE_PLACEHOLDER, coffeeSuggestions } from "@/lib/coffee";
+import {
+  COFFEE_PLACEHOLDER,
+  coffeeSuggestions,
+  formatOrderNumber,
+  suggestionResultMessage,
+} from "@/lib/coffee";
 import { createPcmTap, encodePcm16, TARGET_SAMPLE_RATE, type PcmTap } from "@/lib/pcm";
 import {
   readApiError,
@@ -49,6 +54,9 @@ type Prompt = {
   partial?: boolean;
   /** The question came from a spoken utterance, so a candidate answer goes back as an utterance. */
   fromVoice?: boolean;
+  /** The question came from typed pad text, so "Keep both" removes the unclear instruction from the pad. */
+  fromCompose?: boolean;
+  reason?: TurnClarificationJson["reason"];
 };
 
 type VadState = {
@@ -168,6 +176,8 @@ export function CoffeeCounter({ menu, providers, className }: CoffeeCounterProps
   const [notice, setNotice] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const [placedOrder, setPlacedOrder] = useState<PlacedOrder | null>(null);
+  /** Suggestions that changed nothing when tapped. Cleared when the cart changes. */
+  const [dismissedSuggestions, setDismissedSuggestions] = useState<string[]>([]);
   const [slipOpen, setSlipOpen] = useState(false);
   /** On phones the fixed total bar hides while the inline slip is on screen. */
   const [slipInView, setSlipInView] = useState(false);
@@ -185,6 +195,8 @@ export function CoffeeCounter({ menu, providers, className }: CoffeeCounterProps
   const pumpComposeRef = useRef<() => Promise<void>>(async () => undefined);
   const queueComposeRef = useRef<(raw: string, explicit?: boolean) => void>(() => undefined);
   const textRef = useRef("");
+  /** Trimmed pad text that the server last parsed cleanly. Used to undo an unclear tail. */
+  const appliedPadRef = useRef("");
   const menuRef = useRef(menu);
   const voiceOnRef = useRef(false);
   const audioPlayingRef = useRef(false);
@@ -197,6 +209,7 @@ export function CoffeeCounter({ menu, providers, className }: CoffeeCounterProps
   const previewRunnerRef = useRef<(live: LiveUtterance) => void>(() => undefined);
   const beginLiveRef = useRef<() => void>(() => undefined);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const orderPadRef = useRef<HTMLFormElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
@@ -392,6 +405,7 @@ export function CoffeeCounter({ menu, providers, className }: CoffeeCounterProps
 
   const resetComposer = useCallback(() => {
     setComposed("");
+    appliedPadRef.current = "";
     textRef.current = "";
     setText("");
   }, [setComposed]);
@@ -415,6 +429,7 @@ export function CoffeeCounter({ menu, providers, className }: CoffeeCounterProps
         const clarification = turn.clarification;
         const details = clarification
           ? {
+              reason: clarification.reason,
               ...(clarification.candidates.length > 0 ? { candidates: clarification.candidates } : {}),
               ...(clarification.sourceText ? { sourceText: clarification.sourceText } : {}),
               ...(clarification.partial ? { partial: true } : {}),
@@ -426,7 +441,7 @@ export function CoffeeCounter({ menu, providers, className }: CoffeeCounterProps
           clarifyTimerRef.current = window.setTimeout(() => {
             clarifyTimerRef.current = null;
             if (textRef.current.trim() !== clarifiedText) return;
-            setPrompt({ kind, message: turn.replyText, ...details });
+            setPrompt({ kind, message: turn.replyText, ...(source === "compose" ? { fromCompose: true } : {}), ...details });
             setNotice(null);
             setAnnouncement(turn.replyText);
           }, CLARIFY_SETTLE_MS);
@@ -436,6 +451,7 @@ export function CoffeeCounter({ menu, providers, className }: CoffeeCounterProps
             message: turn.replyText,
             ...(heard !== "" ? { heard } : {}),
             ...(source === "voice" ? { fromVoice: true } : {}),
+            ...(source === "compose" ? { fromCompose: true } : {}),
             ...details,
           });
           setNotice(null);
@@ -444,10 +460,18 @@ export function CoffeeCounter({ menu, providers, className }: CoffeeCounterProps
       } else {
         clearClarifyTimer();
         setPrompt(null);
-        setAnnouncement(turn.replyText);
-        if (turn.status === "cancelled") setNotice("Order cleared. What would you like to order?");
-        else if (turn.status === "unchanged") setNotice("No change. The slip is already up to date.");
-        else setNotice(null);
+        setDismissedSuggestions([]);
+        if (turn.status === "unchanged" || turn.status === "cancelled") {
+          // One message for the visible status and the live region. Never announce a change that did not happen.
+          setNotice(turn.replyText);
+          setAnnouncement(turn.replyText);
+        } else if (turn.status === "confirmed" && turn.order) {
+          setNotice(null);
+          setAnnouncement(`Order placed. Your order number is ${formatOrderNumber(turn.order.externalId)}.`);
+        } else {
+          setNotice(null);
+          setAnnouncement(turn.replyText);
+        }
       }
 
       if (turn.replyAudio) {
@@ -479,6 +503,7 @@ export function CoffeeCounter({ menu, providers, className }: CoffeeCounterProps
       const next = base.length === 0 ? phrase : `${base}, ${phrase}`;
       if (next.length > MAX_ORDER_TEXT_LENGTH) return;
       // The voice turn already updated the draft, so mark the new pad text as composed.
+      appliedPadRef.current = next.trim();
       setComposed(next.trim());
       textRef.current = next;
       setText(next);
@@ -557,6 +582,8 @@ export function CoffeeCounter({ menu, providers, className }: CoffeeCounterProps
         return;
       }
       const turn = data as TurnJson;
+      if (turn.status === "applied" || turn.status === "unchanged") appliedPadRef.current = pending;
+      else if (turn.status === "cancelled") appliedPadRef.current = "";
       applyTurn(turn, "compose", { explicit });
       setComposeUnresolved(turn.status === "clarified");
     } catch {
@@ -1541,6 +1568,129 @@ export function CoffeeCounter({ menu, providers, className }: CoffeeCounterProps
   }
 
   /**
+   * Apply a suggestion chip without letting it edit the pad or slip when it changes nothing.
+   * The request runs first, so the pad only changes after the server confirms a real change.
+   */
+  function applySuggestion(sample: string): void {
+    if (locked || !sessionId || busyRef.current) return;
+    cancelActiveCapture();
+    const clean = sample.trim();
+    if (clean === "") return;
+    const previous = textRef.current.trim();
+    const next = previous.length === 0 ? clean : `${previous}, ${clean}`;
+    if (next.length > MAX_ORDER_TEXT_LENGTH) return;
+    const before = cart;
+    clearLiveTimer();
+    clearClarifyTimer();
+    void (async () => {
+      busyRef.current = true;
+      setApplying(true);
+      setError(null);
+      try {
+        const response = await fetch("/api/compose", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ sessionId, text: next }),
+        });
+        const data: unknown = await response.json().catch(() => null);
+        if (!response.ok) {
+          setError(readApiError(data));
+          return;
+        }
+        const turn = data as TurnJson;
+        const message = suggestionResultMessage(before, turn.cart);
+        if (turn.status === "unchanged") {
+          // The pad and slip stay as they are. Drop the stale chip and say why.
+          setDismissedSuggestions((current) => (current.includes(clean) ? current : [...current, clean]));
+          setPrompt(null);
+          setComposeUnresolved(false);
+          setNotice(message);
+          setAnnouncement(message);
+          return;
+        }
+        textRef.current = next;
+        setText(next);
+        setComposed(next.trim());
+        if (turn.status === "applied") appliedPadRef.current = next;
+        applyTurn(turn, "compose", { explicit: true });
+        setComposeUnresolved(turn.status === "clarified");
+        if (turn.status === "applied") {
+          // Replace the generic server reply with the exact change for this chip.
+          setNotice(message);
+          setAnnouncement(message);
+        }
+      } catch {
+        setError("Network error. Check your connection and try again.");
+      } finally {
+        busyRef.current = false;
+        setApplying(false);
+        settlePhase();
+      }
+    })();
+  }
+
+  /** Remove one unclear instruction from typed pad text, such as a trailing "Remove the flat white". */
+  function withoutClarifiedInstruction(current: string, source: string): string | null {
+    const needle = source.trim();
+    if (needle === "") return null;
+    const index = current.toLowerCase().lastIndexOf(needle.toLowerCase());
+    if (index < 0) return null;
+    const before = current.slice(0, index).replace(/[\s,.;:!?]+$/u, "").trimEnd();
+    const after = current.slice(index + needle.length).replace(/^[\s,.;:!?]+/u, "").trimStart();
+    if (before === "") return after;
+    if (after === "") return before;
+    return `${before}, ${after}`;
+  }
+
+  function isLineChoicePrompt(value: Prompt | null): boolean {
+    return value !== null && value.reason === "AMBIGUOUS_LINE" && (value.candidates?.length ?? 0) > 0;
+  }
+
+  function isRemovalPrompt(value: Prompt | null): boolean {
+    return (
+      isLineChoicePrompt(value) &&
+      (value?.candidates ?? []).every((candidate) => /^remove\b/i.test(candidate.phrase))
+    );
+  }
+
+  /**
+   * Answer "Keep both" or dismiss a line question: keep the current slip and remove the
+   * unclear instruction from the pad so the pad, the slip, and the server agree again.
+   */
+  function keepOrderAsIs(): void {
+    const current = prompt;
+    if (!current) return;
+    const message = isRemovalPrompt(current) ? "Kept both. Nothing removed." : "Kept the order as it is.";
+    clearLiveTimer();
+    clearClarifyTimer();
+    setPrompt(null);
+    if (current.fromVoice) {
+      setNotice(message);
+      setAnnouncement(message);
+      return;
+    }
+    const textBefore = textRef.current;
+    const stripped = withoutClarifiedInstruction(textBefore, current.sourceText ?? "")?.trim() ?? "";
+    // If the unclear instruction was the whole pad, restore the last clean pad text instead of clearing the order.
+    const next = stripped !== "" ? stripped : appliedPadRef.current.trim();
+    if (next !== textBefore.trim()) {
+      textRef.current = next;
+      setText(next);
+      setNotice(message);
+      setAnnouncement(message);
+      if (next === "") {
+        setComposed("");
+      } else {
+        queueComposeRef.current(next, true);
+      }
+      textareaRef.current?.focus();
+      return;
+    }
+    setNotice(message);
+    setAnnouncement(message);
+  }
+
+  /**
    * Resolve a clarification with a tappable candidate. A spoken question is answered as the next
    * utterance so the server can resolve its pending choice. For typed orders, the unclear words in
    * the pad are replaced in place. Otherwise the candidate phrase is appended as a new instruction.
@@ -1616,8 +1766,18 @@ export function CoffeeCounter({ menu, providers, className }: CoffeeCounterProps
     setPlacedOrder(null);
     setPrompt(null);
     setNotice(null);
+    setDismissedSuggestions([]);
+    setAnnouncement("New order ready. Say or type your order.");
     setSlipOpen(false);
-    window.setTimeout(() => textareaRef.current?.focus(), 80);
+    window.setTimeout(() => {
+      const textarea = textareaRef.current;
+      if (!textarea) return;
+      textarea.focus({ preventScroll: true });
+      // On phones, keep the "Your order" label and "Type or speak" in view above the pad.
+      if (window.matchMedia("(max-width: 1023px)").matches) {
+        orderPadRef.current?.scrollIntoView({ block: "start" });
+      }
+    }, 80);
   }
 
   const updating = applying || phase === "transcribing" || phase === "confirming";
@@ -1642,13 +1802,13 @@ export function CoffeeCounter({ menu, providers, className }: CoffeeCounterProps
   else if (phase === "transcribing") statusText = liveActive ? "Finishing your words…" : "Updating the slip…";
   else if (phase === "hearing") statusText = "Hearing you. The slip updates live.";
   else if (phase === "listening") statusText = "Listening. Speak, then pause.";
-  else if (prompt) statusText = "One thing to clear up.";
+  else if (prompt) statusText = prompt.message;
   else if (notice) statusText = notice;
   else if (dirty) statusText = "Applies as you type. Press Enter to apply now.";
   else if (cart.lines.length > 0) statusText = "Slip in sync. Edit the pad to change it.";
   else statusText = providers.speechInput ? "Say your order, or type it above." : "Type your order. It applies as you go.";
 
-  const suggestions = coffeeSuggestions(cart);
+  const suggestions = coffeeSuggestions(cart).filter((sample) => !dismissedSuggestions.includes(sample));
   const micTooltip = !providers.speechInput
     ? "Voice input needs SARVAM_API_KEY"
     : voiceOn
@@ -1674,7 +1834,8 @@ export function CoffeeCounter({ menu, providers, className }: CoffeeCounterProps
         total: formatMoney(shownCart.subtotalMinor, shownCart.currency),
         label: `${shownCart.itemCount} ${shownCart.itemCount === 1 ? "drink" : "drinks"}`,
       };
-  const showMobileBar = (placedOrder !== null || shownCart.lines.length > 0) && !slipInView && !slipOpen;
+  // The fixed total bar would cover the question choices on phones, so it waits until the question is resolved.
+  const showMobileBar = (placedOrder !== null || shownCart.lines.length > 0) && !slipInView && !slipOpen && !prompt;
 
   return (
     <MotionConfig reducedMotion="user">
@@ -1688,7 +1849,7 @@ export function CoffeeCounter({ menu, providers, className }: CoffeeCounterProps
             <div className="min-w-0 xl:col-span-8">
               <div className="grid gap-x-8 gap-y-10 lg:grid-cols-[minmax(0,1.14fr)_minmax(300px,0.86fr)] lg:items-start">
                 <section aria-label="Order pad and suggestions" className="min-w-0">
-                  <form onSubmit={handleSubmit} className="relative" aria-label="Order pad">
+                  <form ref={orderPadRef} onSubmit={handleSubmit} className="relative scroll-mt-4" aria-label="Order pad">
                     <div className="flex items-baseline justify-between gap-4">
                       <label htmlFor="order-text" className="text-[12.5px] font-semibold text-espresso">
                         Your order
@@ -1808,7 +1969,7 @@ export function CoffeeCounter({ menu, providers, className }: CoffeeCounterProps
                           Heard: “{prompt.heard}”
                         </p>
                       ) : null}
-                      {prompt.partial ? (
+                      {prompt.partial && !prompt.fromCompose ? (
                         <p className="mt-0.5 text-[11.5px] font-medium text-brass-ink">
                           Clear items applied. One question left.
                         </p>
@@ -1831,6 +1992,18 @@ export function CoffeeCounter({ menu, providers, className }: CoffeeCounterProps
                           ))}
                         </div>
                       ) : null}
+                      {isRemovalPrompt(prompt) ? (
+                        <div className="mt-3">
+                          <button
+                            type="button"
+                            disabled={locked}
+                            onClick={keepOrderAsIs}
+                            className="rounded-sm text-[13px] font-medium text-espresso underline decoration-ink-line-strong decoration-1 underline-offset-4 transition-colors hover:text-brass-ink hover:decoration-brass-ink focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brass-ink disabled:pointer-events-none disabled:opacity-40"
+                          >
+                            Keep both
+                          </button>
+                        </div>
+                      ) : null}
                       {prompt.heard ? (
                         <div className="mt-3">
                           <Button
@@ -1847,7 +2020,7 @@ export function CoffeeCounter({ menu, providers, className }: CoffeeCounterProps
                       <button
                         type="button"
                         aria-label="Dismiss message"
-                        onClick={() => setPrompt(null)}
+                        onClick={() => (isLineChoicePrompt(prompt) ? keepOrderAsIs() : setPrompt(null))}
                         className="absolute top-3.5 right-0 flex size-8 items-center justify-center rounded-full text-espresso-muted transition-colors hover:bg-espresso/[0.06] hover:text-espresso focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass-ink"
                       >
                         <X aria-hidden="true" className="size-4" />
@@ -1855,24 +2028,26 @@ export function CoffeeCounter({ menu, providers, className }: CoffeeCounterProps
                     </div>
                   ) : null}
 
-                  <div className="mt-8">
-                    <p className="text-[12px] text-espresso-muted">
-                      {cart.lines.length > 0 ? "Try next" : "Try saying"}
-                    </p>
-                    <div className="mt-2 flex flex-col items-start gap-2">
-                      {suggestions.slice(0, 3).map((sample) => (
-                        <button
-                          key={sample}
-                          type="button"
-                          disabled={locked}
-                          onClick={() => appendPhrase(sample)}
-                          className="text-left text-[14px] leading-relaxed text-espresso underline decoration-ink-line-strong decoration-1 underline-offset-[5px] transition-colors duration-150 hover:text-brass-ink hover:decoration-brass-ink focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brass-ink disabled:pointer-events-none disabled:opacity-40"
-                        >
-                          {sample}
-                        </button>
-                      ))}
+                  {!prompt ? (
+                    <div className="mt-8">
+                      <p className="text-[12px] text-espresso-muted">
+                        {cart.lines.length > 0 ? "Try next" : "Try saying"}
+                      </p>
+                      <div className="mt-2 flex flex-col items-start gap-2">
+                        {suggestions.slice(0, 3).map((sample) => (
+                          <button
+                            key={sample}
+                            type="button"
+                            disabled={locked}
+                            onClick={() => applySuggestion(sample)}
+                            className="text-left text-[14px] leading-relaxed text-espresso underline decoration-ink-line-strong decoration-1 underline-offset-[5px] transition-colors duration-150 hover:text-brass-ink hover:decoration-brass-ink focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brass-ink disabled:pointer-events-none disabled:opacity-40"
+                          >
+                            {sample}
+                          </button>
+                        ))}
+                      </div>
                     </div>
-                  </div>
+                  ) : null}
 
                   {showMobileBar ? (
                     <div className="fixed inset-x-4 bottom-3 z-30 mx-auto max-w-[640px] lg:hidden">

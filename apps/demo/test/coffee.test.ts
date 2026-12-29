@@ -21,10 +21,13 @@ import {
   COFFEE_STARTERS,
   buildCoffeePhrase,
   coffeeSuggestions,
+  formatOrderNumber,
   groupsForItem,
   initialSelections,
+  noChangeMessage,
   selectionsAreValid,
   selectionTotalMinor,
+  suggestionResultMessage,
 } from "../src/lib/coffee";
 
 const menuPath = fileURLToPath(new URL("../../../examples/menus/thela-coffee.json", import.meta.url));
@@ -129,11 +132,12 @@ describe("Thela Coffee menu", () => {
   });
 
   it("offers quick phrases that parse to the expected coffee", async () => {
-    for (const phrase of [...COFFEE_STARTERS, ...COFFEE_FOLLOW_UPS.slice(1)]) {
+    for (const phrase of [...COFFEE_STARTERS, ...COFFEE_FOLLOW_UPS]) {
       const { cart, clarification } = await parsePhrase(phrase);
       expect(clarification).toBeUndefined();
       expect(cart.lines.length).toBeGreaterThan(0);
     }
+    for (const phrase of COFFEE_FOLLOW_UPS) expect(phrase.startsWith("Add ")).toBe(true);
     const oat = await parsePhrase(COFFEE_STARTERS[0]);
     expect(oat.cart.lines[0]?.itemId).toBe("flat-white");
     expect(oat.cart.lines[0]?.quantity).toBe(2);
@@ -253,5 +257,83 @@ describe("state-aware coffee suggestions", () => {
         expect(after.cart.subtotalMinor, `${pad} + ${suggestion}`).not.toBe(before.cart.subtotalMinor);
       }
     }
+  });
+
+  it("offers a quantity chip that only goes up, with the exact three-cappuccino case", async () => {
+    const cases: Array<[string, string | undefined]> = [
+      ["A flat white", "Make it two"],
+      ["Two cappuccinos", "Make it four"],
+      ["Three cappuccinos", "Make it four"],
+      ["Four cappuccinos", "Make it five"],
+      ["20 flat whites with oat milk", undefined],
+    ];
+    for (const [pad, expected] of cases) {
+      const service = makeService();
+      const { sessionId } = await service.start(menu.id);
+      const before = await service.composeText(sessionId, pad);
+      expect(before.status, pad).toBe("applied");
+      const quantityChip = coffeeSuggestions(before.cart).find((phrase) => phrase.startsWith("Make it "));
+      expect(quantityChip, pad).toBe(expected);
+      expect(coffeeSuggestions(before.cart).includes("Make it two") && before.cart.lines[0]?.quantity !== 1, pad).toBe(false);
+      if (!quantityChip) continue;
+      const after = await service.composeText(sessionId, `${pad}, ${quantityChip}`);
+      expect(after.status, pad).toBe("applied");
+      const beforeQuantity = before.cart.lines[0]?.quantity ?? 0;
+      expect(after.cart.lines[0]?.quantity, pad).toBeGreaterThan(beforeQuantity);
+    }
+
+    const service = makeService();
+    const { sessionId } = await service.start(menu.id);
+    const three = await service.composeText(sessionId, "Three cappuccinos");
+    expect(three.cart.subtotalMinor).toBe(72000);
+    const next = await service.composeText(sessionId, "Three cappuccinos, Make it four");
+    expect(next.cart.lines[0]?.quantity).toBe(4);
+    expect(next.cart.subtotalMinor).toBe(96000);
+  });
+
+  it("adds a second flat white for the light sugar chip instead of editing the first", async () => {
+    const service = makeService();
+    const { sessionId } = await service.start(menu.id);
+    const pad = "One flat white with oat milk";
+    const before = await service.composeText(sessionId, pad);
+    expect(before.cart.lines).toHaveLength(1);
+    expect(before.cart.lines[0]?.options.map((option) => option.name)).toContain("No Sugar");
+
+    const chip = "Add a flat white with oat milk and light sugar";
+    expect(coffeeSuggestions(before.cart)).toContain(chip);
+    const after = await service.composeText(sessionId, `${pad}, ${chip}`);
+    expect(after.status).toBe("applied");
+    expect(after.cart.lines).toHaveLength(2);
+    expect(after.cart.lines[0]?.options.map((option) => option.name)).toContain("No Sugar");
+    expect(after.cart.lines[1]?.options.map((option) => option.name)).toContain("Light Sugar");
+    expect(after.cart.subtotalMinor).toBe(62000);
+    expect(suggestionResultMessage(before.cart, after.cart)).toBe("Added a Flat White. Total ₹620.");
+  });
+
+  it("writes one plain message for a no-op or a real suggestion change", async () => {
+    const service = makeService();
+    const { sessionId } = await service.start(menu.id);
+    const two = await service.composeText(sessionId, "Two flat whites with oat milk");
+    expect(two.cart.subtotalMinor).toBe(62000);
+
+    const noOp = await service.composeText(sessionId, "Two flat whites with oat milk, Make it two");
+    expect(noOp.status).toBe("unchanged");
+    expect(noChangeMessage(two.cart)).toBe("No change. You already have two flat whites.");
+    expect(suggestionResultMessage(two.cart, noOp.cart)).toBe("No change. You already have two flat whites.");
+    expect(suggestionResultMessage(two.cart, noOp.cart)).not.toContain("Order updated");
+
+    const four = await service.composeText(sessionId, "Two flat whites with oat milk, Make it four");
+    expect(four.status).toBe("applied");
+    expect(suggestionResultMessage(two.cart, four.cart)).toBe("Now four Flat Whites. Total ₹1,240.");
+
+    const mocha = await service.composeText(sessionId, "Two flat whites with oat milk, Make it four, Add a mocha with white chocolate");
+    expect(mocha.status).toBe("applied");
+    expect(suggestionResultMessage(four.cart, mocha.cart)).toBe("Added a Caffè Mocha. Total ₹1,550.");
+  });
+
+  it("formats order numbers the way the slip prints them", () => {
+    expect(formatOrderNumber("order-002")).toBe("#002");
+    expect(formatOrderNumber("order-12")).toBe("#012");
+    expect(formatOrderNumber("counter-a")).toBe("counter-a");
   });
 });

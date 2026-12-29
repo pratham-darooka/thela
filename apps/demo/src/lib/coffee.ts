@@ -1,4 +1,4 @@
-import type { CartView, Menu, MenuItem, OptionGroup } from "@thela/core";
+import { formatMoney, MAX_QUANTITY, type CartView, type Menu, type MenuItem, type OptionGroup } from "@thela/core";
 
 export type OptionSelections = Record<string, string[]>;
 
@@ -8,10 +8,10 @@ export const COFFEE_STARTERS = [
   "A cappuccino with an extra shot",
 ] as const;
 
+/** Follow-up suggestions always add a drink, so a tap never edits the focused line by surprise. */
 export const COFFEE_FOLLOW_UPS = [
-  "Make it two",
   "Add a mocha with white chocolate",
-  "A flat white with oat milk and light sugar",
+  "Add a flat white with oat milk and light sugar",
 ] as const;
 
 export const COFFEE_PLACEHOLDER = "A flat white with oat milk, and a cold brew.";
@@ -40,12 +40,76 @@ const QUANTITY_WORDS = [
   "twenty",
 ] as const;
 
-const MAX_QUANTITY = 20;
+function quantityWord(value: number): string {
+  return QUANTITY_WORDS[value] ?? String(value);
+}
+
+function pluralDrink(name: string, quantity: number): string {
+  return quantity === 1 ? name : `${name}s`;
+}
+
+function lineSignature(line: CartView["lines"][number]): string {
+  return [
+    line.id,
+    line.itemId,
+    line.quantity,
+    line.options
+      .map((option) => option.id)
+      .sort()
+      .join("|"),
+    line.note ?? "",
+  ].join(":");
+}
+
+/** True when two carts describe the same lines, options, notes, and total. */
+export function cartIsUnchanged(before: CartView, after: CartView): boolean {
+  if (before.subtotalMinor !== after.subtotalMinor || before.lines.length !== after.lines.length) return false;
+  return before.lines.every((line, index) => {
+    const other = after.lines[index];
+    return other !== undefined && lineSignature(line) === lineSignature(other);
+  });
+}
+
+/**
+ * One plain message for a suggestion that changes nothing. The focused drink and its
+ * quantity tell the guest what is already on the slip.
+ */
+export function noChangeMessage(cart: CartView): string {
+  const focused = cart.lines.find((line) => line.id === cart.focusLineId) ?? cart.lines[cart.lines.length - 1];
+  if (!focused) return "No change. The slip is already up to date.";
+  const name = pluralDrink(focused.name.toLowerCase(), focused.quantity);
+  return `No change. You already have ${quantityWord(focused.quantity)} ${name}.`;
+}
+
+/**
+ * The visible status and screen-reader message after a suggestion. A no-op names the
+ * existing drink. A real change names the new quantity or added drink and the new total.
+ */
+export function suggestionResultMessage(before: CartView, after: CartView): string {
+  if (cartIsUnchanged(before, after)) return noChangeMessage(before);
+  const total = formatMoney(after.subtotalMinor, after.currency);
+  const beforeById = new Map(before.lines.map((line) => [line.id, line]));
+  const changed = after.lines.find((line) => {
+    const original = beforeById.get(line.id);
+    return original !== undefined && lineSignature(original) !== lineSignature(line);
+  });
+  if (changed) {
+    return `Now ${quantityWord(changed.quantity)} ${pluralDrink(changed.name, changed.quantity)}. Total ${total}.`;
+  }
+  const added = after.lines.find((line) => !beforeById.has(line.id));
+  if (added) {
+    return added.quantity === 1
+      ? `Added a ${added.name}. Total ${total}.`
+      : `Added ${quantityWord(added.quantity)} ${pluralDrink(added.name, added.quantity)}. Total ${total}.`;
+  }
+  return `Total ${total}.`;
+}
 
 /**
  * Suggestions that make a real change for the current cart and focused line.
- * Empty orders get starters. The quantity phrase follows the focused line, so a line that
- * already has quantity 2 offers "Make it four", not "Make it two".
+ * Empty orders get starters. The quantity phrase only goes up: quantity 1 offers two,
+ * quantity 2 offers four, quantity 3 offers four, and once the drink is at the maximum
+ * quantity the chip is omitted. Follow-ups always start with "Add".
  */
 export function coffeeSuggestions(cart: CartView): string[] {
   if (cart.lines.length === 0) return [...COFFEE_STARTERS];
@@ -54,14 +118,17 @@ export function coffeeSuggestions(cart: CartView): string[] {
   if (focused) {
     const quantity = focused.quantity;
     const next = quantity === 1 ? 2 : quantity === 2 ? 4 : quantity < MAX_QUANTITY ? quantity + 1 : undefined;
-    const word = next !== undefined ? QUANTITY_WORDS[next] : undefined;
+    const word = next !== undefined && next <= MAX_QUANTITY ? QUANTITY_WORDS[next] : undefined;
     if (word) suggestions.push(`Make it ${word}`);
   }
-  for (const phrase of COFFEE_FOLLOW_UPS) {
-    if (phrase === "Make it two") continue;
-    suggestions.push(phrase);
-  }
+  suggestions.push(...COFFEE_FOLLOW_UPS);
   return suggestions;
+}
+
+/** Format an order id the way the paper slip prints it, such as "#002". */
+export function formatOrderNumber(externalId: string): string {
+  const digits = externalId.replace(/\D+/g, "");
+  return digits === "" ? externalId : `#${digits.padStart(3, "0")}`;
 }
 
 /** Option groups for one drink, in menu order. */

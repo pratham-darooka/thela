@@ -13,8 +13,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Thi
 - The local parser treats `no sugar` and `no ice` as option choices when the item or open line has those options. Explicit remove verbs keep their removal meaning.
 - Order focus and line references: the draft tracks `focusLineId`, `CartView` exposes it, and follow-ups resolve against it. `it`, `that`, and `the last one` target the focused line; `the first one`, `the second one`, and other ordinals target the 1-based line; option edits such as `no sugar in the first` change only that line; `another`, `one more`, and `again` copy the target line's options. If several lines share an item name, the parser asks with `AMBIGUOUS_LINE` and candidates whose phrases resolve the line. A pending choice is stored on the session and resolves a short answer such as `the first one`. Previews never change the draft, focus, or pending choice.
 - No-change turns: a valid phrase that changes no line, such as `Make it two` on a line that already has quantity 2, returns status `unchanged` and does not announce an order update. The LLM parser prompt and contract include the same focus, ordinal, pending-choice, and no-change rules.
-- The demo suggests follow-ups from the current cart and focused line. The quantity suggestion follows the focused line, so a line with quantity 2 offers `Make it four` instead of `Make it two`, and every shown suggestion applies a real change.
-- New evals in `packages/evals/utterances/thela-coffee.json` bring the suite to 38 cases across three menus at 100% exact cart match, with 236 unit and contract tests.
+- The demo suggests follow-ups from the current cart and focused line. The quantity suggestion only goes up and is omitted at the maximum, so a line with quantity 2 offers `Make it four` instead of `Make it two`. Follow-up chips start with `Add`, and a tapped chip that changes nothing leaves the pad and slip untouched, drops that chip, and shows one no-change message.
+- New evals in `packages/evals/utterances/thela-coffee.json` bring the suite to 38 cases across three menus at 100% exact cart match, with 241 unit and contract tests.
 - Night Counter design system and rebrand. The landing page moves to `/` with an embedded live kiosk, a 3D cart hero, a ticker band, a sticky receipt-printer scene, menu import steps, rolling proof stats, and a paper call-to-action. `/kiosk` keeps the full-screen kiosk with a day and night theme.
 - shadcn/ui-style primitives on Radix, Motion animations, `lucide-react` icons, Tailwind v4 theme tokens, and the Geist, Onest, Space Mono, and Allura type system.
 - Kitchen notes on order lines: `addLine.note`, `setNote`, and a 120-character limit in core. Notes print on the slip and never change prices.
@@ -53,6 +53,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Thi
 - Map core errors by class name in the demo routes. Production bundles with more than one copy of core now return 404, 422, or 502 instead of a generic 500.
 - Reveal animations now observe the unclipped container, so clipped lines can never stay hidden.
 - Rolling numbers drive motion imperatively, so typing never re-renders a digit per frame.
+- Demo order questions now name the drink and action, label each matching line by its options, hide suggestions while open, and offer `Keep both` for removal questions. The `Confirmed` stamp no longer covers `Order placed`, and `Start next order` resets the screen-reader message and keeps the `Your order` label in view on phones.
 
 ## [0.1.0] - 2026-12-16
 

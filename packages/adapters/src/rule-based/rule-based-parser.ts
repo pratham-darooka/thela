@@ -296,14 +296,18 @@ function resolveOrdinalLine(draft: OrderDraft, ordinal: OrdinalReference): Order
   });
 }
 
-/** Short readable name for one line, such as "Flat White with Oat Milk". */
-function lineLabel(menu: Menu, line: OrderLine): string {
+/**
+ * Short readable name for one line, such as "Flat White with Oat Milk". Options in
+ * `differingGroups` show their value even when it is the menu default, so two otherwise
+ * similar lines, such as No Sugar and Light Sugar, read differently.
+ */
+function lineLabel(menu: Menu, line: OrderLine, differingGroups: ReadonlySet<string> = new Set()): string {
   const item = itemOfLine(menu, line);
   const optionNames: string[] = [];
   if (item) {
     for (const group of groupsOf(menu, item)) {
       for (const optionId of line.optionIds) {
-        if (optionId === group.defaultOptionId) continue;
+        if (optionId === group.defaultOptionId && !differingGroups.has(group.id)) continue;
         const option = group.options.find((candidate) => candidate.id === optionId);
         if (option) optionNames.push(option.name);
       }
@@ -314,6 +318,22 @@ function lineLabel(menu: Menu, line: OrderLine): string {
   const withOptions = optionNames.length > 0 ? ` with ${optionNames.join(", ")}` : "";
   const note = line.note ? ` (${line.note})` : "";
   return `${quantity}${base}${withOptions}${note}`;
+}
+
+/** Option groups whose chosen value is not the same on every matched line. */
+function differingOptionGroups(menu: Menu, menuItem: MenuItem | undefined, matches: LineMatch[]): Set<string> {
+  const differing = new Set<string>();
+  if (!menuItem) return differing;
+  for (const group of groupsOf(menu, menuItem)) {
+    const chosen = new Set(
+      matches.map(({ line }) => {
+        const optionId = line.optionIds.find((id) => group.options.some((option) => option.id === id));
+        return optionId ?? group.defaultOptionId ?? "";
+      }),
+    );
+    if (chosen.size > 1) differing.add(group.id);
+  }
+  return differing;
 }
 
 /** Replace the item mention, and a leading "the", with an ordinal line reference. */
@@ -342,16 +362,21 @@ function ambiguousLineError(
 ): ClarifyError {
   const item = menu.items.find((candidate) => candidate.id === itemMatch.id);
   const name = item?.name ?? "item";
+  const differingGroups = differingOptionGroups(menu, item, matches);
   const candidates: ClarificationCandidate[] = matches.slice(0, 5).map(({ line, position }) => ({
     id: line.id,
-    label: lineLabel(menu, line),
+    label: lineLabel(menu, line, differingGroups),
     phrase:
       action === "another"
         ? `another of ${ordinalReference(position)}`
         : replaceItemWithOrdinal(text, itemMatch, position),
   }));
   const message =
-    action === "another" ? `Which ${name} would you like another of?` : `Which ${name} do you mean?`;
+    action === "another"
+      ? `Which ${name} would you like another of?`
+      : action === "remove"
+        ? `Which ${name} should I remove?`
+        : `Which ${name} should I change?`;
   return new ClarifyError({ message, reason: "AMBIGUOUS_LINE", sourceText: text, candidates });
 }
 
@@ -1084,14 +1109,22 @@ type SequenceResult = { patch: OrderPatch; clarification?: ProposedClarification
  * Read a whole request as ordered chunks against a starting draft. Clear chunks are kept,
  * and the first unclear chunk becomes a clarification, so the guest only has to fix that part.
  */
-function parseSequence(menu: Menu, draft: OrderDraft, transcript: string, forcedLineId?: string): SequenceResult {
+function parseSequence(
+  menu: Menu,
+  draft: OrderDraft,
+  transcript: string,
+  forcedLineId?: string,
+  composeMode = false,
+): SequenceResult {
   const text = normalizeOrderText(transcript);
   if (text.length === 0) throw new ModelOutputError("rule-based-parser", "empty order text");
   let current = draft;
   const operations: PatchOperation[] = [];
 
+  // Compose mode rebuilds the whole pad from empty. A line question such as
+  // "Remove the flat white" should stand alone, not list the drinks already on the pad.
   const withSummary = (clarification: ProposedClarification): ProposedClarification =>
-    operations.length === 0
+    operations.length === 0 || (composeMode && clarification.reason === "AMBIGUOUS_LINE")
       ? clarification
       : { ...clarification, message: `${summarizeOperations(menu, operations)} ${clarification.message}` };
 
@@ -1164,7 +1197,7 @@ export class RuleBasedLanguageModel implements LanguageModel {
       }
     }
     const draft = input.mode === "compose" ? emptyDraft() : input.draft;
-    const result = parseSequence(input.menu, draft, input.transcript);
+    const result = parseSequence(input.menu, draft, input.transcript, undefined, input.mode === "compose");
     return {
       patch: result.patch,
       usage,

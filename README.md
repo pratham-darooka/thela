@@ -10,7 +10,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-1B1410" alt="MIT License"></a>
   <img src="https://img.shields.io/badge/node-%3E%3D22-1B1410" alt="Node 22 or later">
   <img src="https://img.shields.io/badge/evals-38%2F38%20exact%20cart-C6975A" alt="Local evals: 38 of 38 cases with an exact cart match">
-  <img src="https://img.shields.io/badge/tests-236%20passing-1B1410" alt="236 unit and contract tests">
+  <img src="https://img.shields.io/badge/tests-241%20passing-1B1410" alt="241 unit and contract tests">
 </p>
 
 <h1 align="center">Coffee, ordered out loud.</h1>
@@ -37,7 +37,7 @@ Thela is the open-source voice layer for ordering counters. The demo shows one u
 - **Real-time voice.** With `SARVAM_API_KEY`, the mic streams one utterance at a time through Sarvam Realtime Streaming. Partial transcripts write into the pad, a throttled dry-run parse marks the slip `Live preview`, and Confirm stays off until the final transcript applies once. A failed or stalled stream falls back to the recorded REST clip.
 - **It understands how people order coffee.** Short names, typos, Hinglish numbers, and follow-ups work. `2 flat whites with oat milk`, `cold brew with no ice`, `make it one`, `without oat milk`, and `remove the cold brew` all update the same slip. `no sugar` and `no ice` act as choices when the menu names those options. The order tracks its focused line, so `no sugar in the first`, `make it four`, and `remove it` change the right line. When two lines match a name, Thela asks which line and takes `the first one` as the answer.
 - **Any menu stays data.** The web demo opens Thela Coffee by default. The menu import CLI and API remain in the repo for other menus, including the Mocha House sample and the Sadak Chaap seed menu.
-- **Tested like a product.** 236 unit and contract tests and 38 deterministic evals cover menu-to-phrase round trips, the coffee menu, live previews, voice stream relay and fallback, destructive corrections, focus and ordinal follow-ups, fuzzy and Hinglish matching, clarifications, provider contracts, and menu import. All three menus pass with a 100% exact cart match.
+- **Tested like a product.** 241 unit and contract tests and 38 deterministic evals cover menu-to-phrase round trips, the coffee menu, live previews, voice stream relay and fallback, destructive corrections, focus and ordinal follow-ups, fuzzy and Hinglish matching, clarifications, provider contracts, and menu import. All three menus pass with a 100% exact cart match.
 
 ## Quick start
 

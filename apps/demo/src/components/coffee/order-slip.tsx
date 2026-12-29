@@ -8,6 +8,7 @@ import { Barcode, TornTail } from "@/components/coffee/receipt-parts";
 import { RollingNumber } from "@/components/motion/rolling-number";
 import { Price } from "@/components/coffee/price";
 import { Button } from "@/components/ui/button";
+import { formatOrderNumber } from "@/lib/coffee";
 import { cn } from "@/lib/utils";
 
 export type PlacedOrder = {
@@ -53,11 +54,6 @@ function useClock(): { date: string; time: string } {
     date: `${now.getDate()} ${MONTHS[now.getMonth()]} ${now.getFullYear()}`,
     time: `${pad2(now.getHours())}:${pad2(now.getMinutes())}`,
   };
-}
-
-function orderNumber(externalId: string): string {
-  const digits = externalId.replace(/\D+/g, "");
-  return digits === "" ? externalId : `#${digits.padStart(3, "0")}`;
 }
 
 /**
@@ -118,7 +114,7 @@ export function OrderSlip({
               </div>
               <div className="shrink-0 text-right">
                 <p className={cn("font-semibold", previewing && !placed ? "text-brass-ink" : "text-ink")}>
-                  {placed ? orderNumber(placedOrder.externalId) : previewing ? "Live preview" : "Draft"}
+                  {placed ? formatOrderNumber(placedOrder.externalId) : previewing ? "Live preview" : "Draft"}
                 </p>
                 <p className="font-mono text-[11px] text-ink-muted">
                   {date}, {time}
@@ -129,46 +125,51 @@ export function OrderSlip({
             <div className="dashed-rule mt-3" />
 
             {placed ? (
-              <div className="relative pt-10 pb-2 text-center">
-                <motion.div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute top-3 right-0 z-10 rounded-[4px] border-2 border-brass-ink/80 bg-paper/80 px-2.5 py-1.5 text-center text-brass-ink select-none"
-                  initial={reduce ? false : { opacity: 0, scale: 1.4, rotate: -14 }}
-                  animate={{ opacity: 1, scale: 1, rotate: -6 }}
-                  transition={{ duration: 0.4, ease: EASE, delay: 0.12 }}
-                >
-                  <span className="block font-display text-[19px] leading-none font-medium">Confirmed</span>
-                  <span className="mt-1 block font-mono text-[11px] leading-none">{date}</span>
-                </motion.div>
-
-                <p className="text-[12.5px] text-ink-muted">Order placed</p>
-                <RollingNumber
-                  value={orderNumber(placedOrder.externalId)}
-                  ariaLabel={`Order number ${orderNumber(placedOrder.externalId)}`}
-                  className="mt-3 font-mono text-[48px] font-bold tracking-[-0.055em] text-ink"
-                />
-                <p className="mx-auto mt-2 max-w-[28ch] text-[13.5px] leading-relaxed text-ink-muted">
-                  Show this number at the counter. Your cup is next.
-                </p>
-
-                <div className="dashed-rule mt-5" />
-                <div className="mt-3 flex items-baseline justify-between gap-4">
-                  <span className="text-[12.5px] text-ink-muted">Total paid</span>
-                  <RollingNumber
-                    value={formatMoney(placedOrder.totalMinor, placedOrder.currency)}
-                    className="font-mono text-[27px] font-bold tracking-[-0.045em]"
-                  />
+              <div className="pb-2">
+                {/* Caption and stamp share a row, so the tilted stamp never covers "Order placed". */}
+                <div className="flex items-start justify-between gap-4">
+                  <p className="pt-1.5 text-[12.5px] leading-none text-ink-muted">Order placed</p>
+                  <motion.div
+                    aria-hidden="true"
+                    className="pointer-events-none relative z-10 shrink-0 rounded-[4px] border-2 border-brass-ink/80 bg-paper/80 px-2.5 py-1.5 text-center text-brass-ink select-none"
+                    initial={reduce ? false : { opacity: 0, scale: 1.4, rotate: -14 }}
+                    animate={{ opacity: 1, scale: 1, rotate: -6 }}
+                    transition={{ duration: 0.4, ease: EASE, delay: 0.12 }}
+                  >
+                    <span className="block font-display text-[19px] leading-none font-medium">Confirmed</span>
+                    <span className="mt-1 block font-mono text-[11px] leading-none">{date}</span>
+                  </motion.div>
                 </div>
-                <Button
-                  type="button"
-                  variant="outlineInk"
-                  size="md"
-                  className="mt-5 h-12 w-full justify-between px-4"
-                  onClick={onStartNext}
-                >
-                  <span>Start next order</span>
-                  <ArrowRight aria-hidden="true" className="size-4" />
-                </Button>
+
+                <div className="text-center">
+                  <RollingNumber
+                    value={formatOrderNumber(placedOrder.externalId)}
+                    ariaLabel={`Order number ${formatOrderNumber(placedOrder.externalId)}`}
+                    className="mt-3 font-mono text-[48px] font-bold tracking-[-0.055em] text-ink"
+                  />
+                  <p className="mx-auto mt-2 max-w-[28ch] text-[13.5px] leading-relaxed text-ink-muted">
+                    Show this number at the counter. Your cup is next.
+                  </p>
+
+                  <div className="dashed-rule mt-5" />
+                  <div className="mt-3 flex items-baseline justify-between gap-4">
+                    <span className="text-[12.5px] text-ink-muted">Total paid</span>
+                    <RollingNumber
+                      value={formatMoney(placedOrder.totalMinor, placedOrder.currency)}
+                      className="font-mono text-[27px] font-bold tracking-[-0.045em]"
+                    />
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outlineInk"
+                    size="md"
+                    className="mt-5 h-12 w-full justify-between px-4"
+                    onClick={onStartNext}
+                  >
+                    <span>Start next order</span>
+                    <ArrowRight aria-hidden="true" className="size-4" />
+                  </Button>
+                </div>
               </div>
             ) : hasLines ? (
               <>

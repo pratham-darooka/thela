@@ -59,7 +59,7 @@ flowchart LR
 
 ### Clarifications
 
-`TurnResult.clarification` carries a structured question: `reason`, optional `sourceText`, and `candidates` (each with a real id, a label, and a phrase). Reasons are `AMBIGUOUS_ITEM`, `AMBIGUOUS_LINE`, `UNKNOWN_ITEM`, `AMBIGUOUS_OPTION`, `INVALID_OPTIONS`, `PARTIAL_ORDER`, and `OTHER`. The local parser and the LLM parser both return clarifications through `ProposedClarification`.
+`TurnResult.clarification` carries a structured question: `reason`, optional `sourceText`, and `candidates` (each with a real id, a label, and a phrase). For `AMBIGUOUS_LINE`, the question names the action (`Which Flat White should I remove?`) and candidate labels show option values that differ between the matching lines, including a default such as `No Sugar`. The demo shows candidates under the question, offers `Keep both` for removals, and hides the suggestion chips until the question is resolved. Reasons are `AMBIGUOUS_ITEM`, `AMBIGUOUS_LINE`, `UNKNOWN_ITEM`, `AMBIGUOUS_OPTION`, `INVALID_OPTIONS`, `PARTIAL_ORDER`, and `OTHER`. The local parser and the LLM parser both return clarifications through `ProposedClarification`.
 
 ### Focus, line references, and no-change turns
 
@@ -69,7 +69,7 @@ flowchart LR
 - Compose mode still rebuilds the draft from empty and recomputes focus from the sequential phrases. Removing words removes lines, and focus comes only from the visible pad text.
 - Both `RuleBasedLanguageModel` and `LlmLanguageModel` receive the focused draft and any pending choice and follow the same rules. `another`, `one more`, and `again` copy the target line's item, options, and note. `Make it two` sets the target line's quantity. Ordinal words in `the second one` are line references, not another commands.
 - A valid patch whose resulting lines equal the previous lines returns status `unchanged`. In utterance mode this compares against the stored draft. In compose mode it compares the rebuilt draft with the draft it replaces. The reply states no change and never `Order updated`.
-- The demo computes suggestions with `coffeeSuggestions(cart)`. Empty carts get starters. Non-empty carts get a quantity phrase for the focused line plus coffee follow-ups that add an item. A line that already has quantity 2 offers `Make it four`, never `Make it two`. Every shown suggestion applies a real change.
+- The demo computes suggestions with `coffeeSuggestions(cart)`. Empty carts get starters. Non-empty carts get a quantity phrase for the focused line plus coffee follow-ups that start with `Add` and add a line or increment the matching line. The quantity phrase only goes up and is omitted at the menu maximum. A line that already has quantity 2 offers `Make it four`, never `Make it two`. A suggestion that still changes nothing leaves the pad and slip untouched, drops that chip, and sets the visible status and live region to one no-change message (`suggestionResultMessage`).
 
 ## The order pad (compose mode)
 

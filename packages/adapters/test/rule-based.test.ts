@@ -733,11 +733,12 @@ describe("Thela Coffee follow-up references and order focus", () => {
 
     const asked = await service.submitText(sessionId, "Remove the flat white");
     expect(asked.status).toBe("clarified");
+    expect(asked.replyText).toBe("Which Flat White should I remove?");
     expect(asked.clarification?.reason).toBe("AMBIGUOUS_LINE");
     expect(asked.clarification?.candidates.map((candidate) => candidate.id)).toEqual(["line-1", "line-2"]);
     expect(asked.clarification?.candidates.map((candidate) => candidate.label)).toEqual([
       "Flat White with Oat Milk",
-      "Flat White",
+      "Flat White with Whole Milk",
     ]);
     expect(asked.clarification?.candidates.map((candidate) => candidate.phrase)).toEqual([
       "remove the first one",
@@ -772,6 +773,37 @@ describe("Thela Coffee follow-up references and order focus", () => {
     expect(tapped.status).toBe("applied");
     expect(tapped.cart.lines.map((line) => line.itemId)).toEqual(["flat-white"]);
     expect(optionNames(tapped.cart.lines[0]!, "milk-hot")).toBe("Oat Milk");
+    expect(tapped.cart.subtotalMinor).toBe(31000);
+  });
+
+  it("asks which flat white to remove with option labels that separate default from light sugar", async () => {
+    const { service } = makeService(coffeeMenu);
+    const { sessionId } = await service.start("thela-coffee");
+    const base = "Two flat whites with oat milk and no sugar, and a flat white with oat milk and light sugar";
+    const placed = await service.composeText(sessionId, base);
+    expect(placed.status).toBe("applied");
+    expect(placed.cart.lines).toHaveLength(2);
+
+    const asked = await service.composeText(sessionId, `${base}, Remove the flat white`);
+    expect(asked.status).toBe("clarified");
+    expect(asked.replyText).toBe("Which Flat White should I remove?");
+    expect(asked.replyText).not.toContain("Added");
+    expect(asked.clarification?.reason).toBe("AMBIGUOUS_LINE");
+    expect(asked.clarification?.candidates.map((candidate) => candidate.label)).toEqual([
+      "2× Flat White with Oat Milk, No Sugar",
+      "Flat White with Oat Milk, Light Sugar",
+    ]);
+    expect(asked.clarification?.candidates.map((candidate) => candidate.phrase)).toEqual([
+      "remove the first one",
+      "remove the second one",
+    ]);
+    expect(asked.cart.subtotalMinor).toBe(93000);
+
+    const first = asked.clarification?.candidates[0]?.phrase ?? "";
+    const tapped = await service.composeText(sessionId, `${base}, ${first}`);
+    expect(tapped.status).toBe("applied");
+    expect(tapped.cart.lines.map((line) => `${line.quantity}x ${line.itemId}`)).toEqual(["1x flat-white"]);
+    expect(optionNames(tapped.cart.lines[0]!, "sweetness")).toBe("Light Sugar");
     expect(tapped.cart.subtotalMinor).toBe(31000);
   });
 
